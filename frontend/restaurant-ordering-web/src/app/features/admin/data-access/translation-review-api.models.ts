@@ -17,6 +17,7 @@ export interface TranslationReviewListQueryParams {
 }
 
 export interface TranslationReviewApiDto {
+  isJobOnly?: boolean;
   translationId: string;
   entityType: TranslatableEntityType;
   entityId: string;
@@ -46,6 +47,8 @@ export interface PagedTranslationReviewResultApiDto {
 }
 
 export interface UpdateTranslationDraftApiRequest {
+  confirmSourceVersion?: number;
+  expectedUpdatedAt?: string;
   name: string;
   description?: string | null;
   address?: string | null;

@@ -48,6 +48,7 @@ public sealed class GetTranslationByIdQueryHandler
 
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 resolved.Kind switch
                 {
                     TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,

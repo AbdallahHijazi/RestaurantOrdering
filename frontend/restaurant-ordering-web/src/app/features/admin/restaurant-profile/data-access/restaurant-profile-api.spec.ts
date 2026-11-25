@@ -97,15 +97,16 @@ describe('RestaurantProfileApiService', () => {
     httpMock.expectNone(`${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}`);
   });
 
-  it('saveRestaurantProfile sends PUT restaurant only', async () => {
+  it('saveRestaurantProfile sends one PUT for content and profile details', async () => {
     const promise = new Promise<void>((resolve) => {
       service.saveRestaurantProfile(formValue).subscribe(() => resolve());
     });
 
     const restaurantReq = httpMock.expectOne(
-      `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}`,
+      `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/catalog/profile-content`,
     );
     expect(restaurantReq.request.method).toBe('PUT');
+    expect(restaurantReq.request.body.profile.slug).toBe('restaurant-a');
     restaurantReq.flush({
       id: restaurantId,
       slug: 'restaurant-a',

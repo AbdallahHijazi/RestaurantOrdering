@@ -66,7 +66,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 return Failure(
                     ["name", "description", "address"],
                     AzureTranslatorErrorCodes.Unauthorized,
-                    "Translation provider authentication failed.");
+                    "Translation provider authentication failed.", retryable: false);
             }
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
@@ -79,7 +79,8 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 return Failure(
                     ["name", "description", "address"],
                     AzureTranslatorErrorCodes.Throttled,
-                    "Translation provider rate limit exceeded.");
+                    "Translation provider rate limit exceeded.",
+                    retryAfter: GetRetryAfter(response));
             }
 
             if ((int)response.StatusCode >= 500)
@@ -92,7 +93,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 return Failure(
                     ["name", "description", "address"],
                     AzureTranslatorErrorCodes.ServerError,
-                    "Translation provider returned a server error.");
+                    "Translation provider returned a server error.", retryAfter: GetRetryAfter(response));
             }
 
             if (!response.IsSuccessStatusCode)
@@ -105,7 +106,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 return Failure(
                     ["name", "description", "address"],
                     AzureTranslatorErrorCodes.HttpError,
-                    "Translation provider request failed.");
+                    "Translation provider request failed.", retryable: response.StatusCode == HttpStatusCode.RequestTimeout);
             }
 
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -135,6 +136,10 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 AzureTranslatorErrorCodes.Timeout,
                 "Translation provider request timed out.");
         }
+        catch (HttpRequestException)
+        {
+            return Failure(fieldKeys, "PROVIDER_NETWORK_ERROR", "Translation provider could not be reached.");
+        }
         catch (JsonException)
         {
             stopwatch.Stop();
@@ -145,7 +150,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
             return Failure(
                 fieldKeys,
                 AzureTranslatorErrorCodes.MalformedResponse,
-                "Translation provider returned an invalid response.");
+                "Translation provider returned an invalid response.", retryable: false);
         }
     }
 
@@ -195,7 +200,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
             return Failure(
                 fieldKeys,
                 AzureTranslatorErrorCodes.MalformedResponse,
-                "Translation provider returned an invalid response.");
+                "Translation provider returned an invalid response.", retryable: false);
         }
 
         if (responseItems.Count != fieldKeys.Count)
@@ -209,7 +214,7 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
             return Failure(
                 fieldKeys,
                 AzureTranslatorErrorCodes.ItemCountMismatch,
-                "Translation provider returned an unexpected number of translations.");
+                "Translation provider returned an unexpected number of translations.", retryable: false);
         }
 
         var translatedValues = new Dictionary<string, string>(fieldKeys.Count, StringComparer.Ordinal);
@@ -240,7 +245,8 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
                 TranslatedFields: BuildTranslatedFields(request.Fields, translatedValues),
                 FailedFieldKeys: failedFieldKeys,
                 ErrorCode: AzureTranslatorErrorCodes.PartialFailure,
-                ErrorMessage: "Translation provider returned empty translations for one or more fields.");
+                ErrorMessage: "Translation provider returned empty translations for one or more fields.",
+                IsRetryable: false);
         }
 
         _logger.LogInformation(
@@ -291,16 +297,23 @@ public sealed class AzureTranslatorProvider : ITranslationProvider
             translatedValues.TryGetValue("description", out var description) ? description : null,
             translatedValues.TryGetValue("address", out var address) ? address : null);
 
+    private static TimeSpan? GetRetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
+
     private static TranslationProviderResult Failure(
         IReadOnlyList<string> failedFieldKeys,
         string errorCode,
-        string errorMessage) =>
+        string errorMessage,
+        bool retryable = true,
+        TimeSpan? retryAfter = null) =>
         new(
             IsSuccess: false,
             TranslatedFields: null,
             FailedFieldKeys: failedFieldKeys,
             ErrorCode: errorCode,
-            ErrorMessage: errorMessage);
+            ErrorMessage: errorMessage,
+            IsRetryable: retryable,
+            RetryAfter: retryAfter);
 
     private sealed class AzureTranslateRequestItem
     {

@@ -1,4 +1,5 @@
 using MediatR;
+using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
@@ -15,15 +16,18 @@ public sealed class UpdateMenuItemCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
 
     public UpdateMenuItemCommandHandler(
         IApplicationDbContext context,
         IDateTimeService dateTimeService,
-        IPublishedTranslationWriter publishedTranslationWriter)
+        IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer)
     {
         _context = context;
         _dateTimeService = dateTimeService;
         _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
     }
 
     public async Task<MenuItemDto> Handle(
@@ -70,23 +74,12 @@ public sealed class UpdateMenuItemCommandHandler
         menuItem.CategoryId = request.CategoryId;
         menuItem.ImageFileId = request.ImageFileId;
 
-        var nameAr = request.NameAr.Trim();
-        var nameEn = request.NameEn?.Trim();
-        var descriptionAr = request.DescriptionAr?.Trim();
-        var descriptionEn = request.DescriptionEn?.Trim();
-        var contentVersionBefore = menuItem.ContentVersion;
+        await TranslatableContentVersion.UpdateMenuItemAsync(
+            _context, _publishedTranslationWriter, _translationJobEnqueuer, menuItem,
+            new TranslationFields(request.NameAr.Trim(), request.DescriptionAr?.Trim()),
+            new TranslationFields(request.NameEn?.Trim() ?? string.Empty, request.DescriptionEn?.Trim()),
+            cancellationToken);
 
-        TranslatableContentVersion.BumpMenuItemIfTranslatableContentChanged(
-            menuItem,
-            nameAr,
-            nameEn,
-            descriptionAr,
-            descriptionEn);
-
-        menuItem.NameAr = nameAr;
-        menuItem.NameEn = nameEn;
-        menuItem.DescriptionAr = descriptionAr;
-        menuItem.DescriptionEn = descriptionEn;
         var discount = !menuItem.UsesSizes && menuItem.Discount is not null &&
             request.DiscountPrice == MenuPricing.ForItem(menuItem).FinalPrice ? menuItem.Discount : null;
         menuItem.Price = request.Price;
@@ -97,14 +90,6 @@ public sealed class UpdateMenuItemCommandHandler
         menuItem.IsActive = request.IsActive;
         MenuItemSizeConfiguration.Apply(menuItem, null, null, request.IsAvailable && request.IsActive);
         menuItem.UpdatedAt = _dateTimeService.UtcNow;
-
-        if (menuItem.ContentVersion > contentVersionBefore)
-        {
-            await _publishedTranslationWriter.UpsertMenuItemPublishedTranslationsAsync(
-                menuItem,
-                isManualEdit: true,
-                cancellationToken);
-        }
 
         await _context.SaveChangesAsync(cancellationToken);
 

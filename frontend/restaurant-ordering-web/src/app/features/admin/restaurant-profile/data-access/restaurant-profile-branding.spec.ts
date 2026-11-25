@@ -127,9 +127,9 @@ describe('RestaurantProfileApiService branding', () => {
     });
 
     const req = httpMock.expectOne(
-      `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}`,
+      `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/catalog/profile-content`,
     );
-    expect(req.request.body.accentColor).toBe('#c6a15b');
+    expect(req.request.body.profile.accentColor).toBe('#c6a15b');
     req.flush({
       id: RESTAURANT_ID,
       ownerId: 'o',
@@ -193,7 +193,7 @@ describe('RestaurantProfileApiService branding', () => {
       });
 
     httpMock
-      .expectOne(`${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}`)
+      .expectOne(`${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/catalog/profile-content`)
       .flush({
         id: RESTAURANT_ID,
         ownerId: 'o',

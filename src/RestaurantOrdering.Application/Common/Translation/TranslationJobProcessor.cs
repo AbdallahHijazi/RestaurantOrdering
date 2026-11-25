@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Interfaces;
-using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Domain.Enums;
 
@@ -8,8 +7,6 @@ namespace RestaurantOrdering.Application.Common.Translation;
 
 public sealed class TranslationJobProcessor : ITranslationJobProcessor
 {
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
-
     private readonly IApplicationDbContext _context;
     private readonly ITranslationProvider _translationProvider;
     private readonly IDateTimeService _dateTimeService;
@@ -58,115 +55,121 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             return new TranslationJobProcessResult(job.Id, "NotQueued");
         }
 
-        return await ProcessCoreAsync(job, workerId: null, cancellationToken);
+        return await ProcessCoreAsync(job, cancellationToken);
     }
 
     public async Task<TranslationJobProcessResult> ProcessClaimedJobAsync(
         Guid jobId,
         string workerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTime? expectedClaimedAt = null)
     {
         var job = await _context.TranslationJobs
             .SingleOrDefaultAsync(item => item.Id == jobId, cancellationToken)
             ?? throw new InvalidOperationException($"Translation job '{jobId}' was not found.");
 
         var now = _dateTimeService.UtcNow;
-        if (!TranslationJobLease.IsActiveClaim(job, workerId, now))
+        if (!TranslationJobLease.IsActiveClaim(job, workerId, now) ||
+            (expectedClaimedAt.HasValue && job.ClaimedAt != expectedClaimedAt))
         {
             return new TranslationJobProcessResult(job.Id, "StaleClaim");
         }
 
-        return await ProcessCoreAsync(job, workerId, cancellationToken);
+        return await ProcessCoreAsync(job, cancellationToken);
     }
 
     private async Task<TranslationJobProcessResult> ProcessCoreAsync(
-        TranslationJob job,
-        string? workerId,
-        CancellationToken cancellationToken)
+        TranslationJob job, CancellationToken cancellationToken)
     {
-        var now = _dateTimeService.UtcNow;
-        var currentContentVersion = await GetCurrentContentVersionAsync(job, cancellationToken);
-
-        if (currentContentVersion is null)
+        TranslationProviderResult? result = null;
+        TranslationFields? source = null;
+        if (await IsCurrentSourceAsync(job, cancellationToken))
         {
-            MarkSkipped(job, now);
+            source = await LoadSourceFieldsAsync(job, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(source.Name))
+            {
+                result = await _translationProvider.TranslateAsync(
+                    new TranslationProviderRequest(job.SourceLocaleCode, job.TargetLocaleCode, source, job.IdempotencyKey),
+                    cancellationToken);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return await _context.ExecuteTranslationWriteAsync(async () =>
+        {
+            var now = _dateTimeService.UtcNow;
+            if (!await _context.LockTranslationJobAsync(job, now, cancellationToken))
+            {
+                return new TranslationJobProcessResult(job.Id, "StaleClaim");
+            }
+
+            if (result is null || !await IsCurrentSourceAsync(job, cancellationToken))
+            {
+                MarkSkipped(job, now);
+                await _context.SaveChangesAsync(cancellationToken);
+                return new TranslationJobProcessResult(job.Id, "Skipped", "Source was changed, omitted, or unavailable.");
+            }
+
+            if (result.IsSuccess && HasValidOutput(job, source!, result))
+            {
+                await ApplyDraftTranslationAsync(job, result.TranslatedFields!, now, cancellationToken);
+                job.Status = TranslationJobStatus.Succeeded;
+                job.CompletedAt = now;
+                job.LastError = null;
+                job.NextAttemptAt = null;
+                TranslationJobLease.Clear(job);
+                await _context.SaveChangesAsync(cancellationToken);
+                return new TranslationJobProcessResult(job.Id, "Succeeded");
+            }
+
+            var message = result.IsSuccess ? "Translation output is incomplete or exceeds field limits." :
+                result.ErrorCode switch
+                {
+                    "PROVIDER_UNAUTHORIZED" => "Translation provider authentication failed. Check its configuration.",
+                    "PROVIDER_NOT_CONFIGURED" => "No external translation provider is configured.",
+                    "PROVIDER_THROTTLED" => "Translation provider rate limit exceeded.",
+                    "PROVIDER_TIMEOUT" => "Translation provider request timed out.",
+                    "PROVIDER_NETWORK_ERROR" => "Translation provider could not be reached.",
+                    _ => result.IsRetryable ? "Translation provider failed temporarily." :
+                        "Translation provider rejected the request or returned invalid content."
+                };
+
+            TranslationJobFailure.Apply(job, now, message, !result.IsSuccess && result.IsRetryable, result.RetryAfter);
             await _context.SaveChangesAsync(cancellationToken);
-            return new TranslationJobProcessResult(job.Id, "Skipped", "Entity was not found.");
-        }
-
-        if (job.SourceVersion != currentContentVersion.Value)
-        {
-            MarkSkipped(job, now);
-            await _context.SaveChangesAsync(cancellationToken);
-            return new TranslationJobProcessResult(job.Id, "Skipped", "Source version is stale.");
-        }
-
-        var sourceFields = await LoadSourceFieldsAsync(job, cancellationToken);
-        if (string.IsNullOrWhiteSpace(sourceFields.Name))
-        {
-            MarkSkipped(job, now);
-            await _context.SaveChangesAsync(cancellationToken);
-            return new TranslationJobProcessResult(job.Id, "Skipped", "Source content is empty.");
-        }
-
-        var providerResult = await _translationProvider.TranslateAsync(
-            new TranslationProviderRequest(
-                job.SourceLocaleCode,
-                job.TargetLocaleCode,
-                sourceFields,
-                job.IdempotencyKey),
-            cancellationToken);
-
-        if (workerId is not null
-            && !await HasActiveClaimAsync(job.Id, workerId, cancellationToken))
-        {
-            return new TranslationJobProcessResult(job.Id, "StaleClaim");
-        }
-
-        if (providerResult.IsSuccess && providerResult.TranslatedFields is not null)
-        {
-            await ApplyDraftTranslationAsync(job, providerResult.TranslatedFields, now, cancellationToken);
-            job.Status = TranslationJobStatus.Succeeded;
-            job.CompletedAt = now;
-            job.LastError = null;
-            TranslationJobLease.Clear(job);
-            await _context.SaveChangesAsync(cancellationToken);
-            return new TranslationJobProcessResult(job.Id, "Succeeded");
-        }
-
-        job.AttemptCount++;
-        job.LastError = providerResult.ErrorMessage
-            ?? providerResult.ErrorCode
-            ?? "Translation provider failed.";
-
-        if (job.AttemptCount >= job.MaxAttempts)
-        {
-            job.Status = TranslationJobStatus.Failed;
-            job.CompletedAt = now;
-            job.NextAttemptAt = null;
-        }
-        else
-        {
-            job.Status = TranslationJobStatus.Queued;
-            job.NextAttemptAt = now.Add(RetryDelay);
-        }
-
-        TranslationJobLease.Clear(job);
-        await _context.SaveChangesAsync(cancellationToken);
-        return new TranslationJobProcessResult(job.Id, "Failed", job.LastError);
+            return new TranslationJobProcessResult(job.Id, "Failed", job.LastError);
+        }, cancellationToken);
     }
 
-    private async Task<bool> HasActiveClaimAsync(
-        Guid jobId,
-        string workerId,
-        CancellationToken cancellationToken)
+    private async Task<bool> IsCurrentSourceAsync(TranslationJob job, CancellationToken cancellationToken)
     {
-        var job = await _context.TranslationJobs
-            .AsNoTracking()
-            .SingleAsync(item => item.Id == jobId, cancellationToken);
+        if (await GetCurrentContentVersionAsync(job, cancellationToken) != job.SourceVersion)
+        {
+            return false;
+        }
 
-        return TranslationJobLease.IsActiveClaim(job, workerId, _dateTimeService.UtcNow);
+        var sourceLocale = await _context.RestaurantSettings
+            .Where(settings => settings.RestaurantId == job.RestaurantId)
+            .Select(settings => settings.DefaultLocale)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return string.Equals(sourceLocale ?? "ar", job.SourceLocaleCode, StringComparison.Ordinal) &&
+            !await _context.RestaurantSupportedLocales.AnyAsync(locale => locale.RestaurantId == job.RestaurantId &&
+                locale.LocaleCode == job.TargetLocaleCode && !locale.IsEnabled, cancellationToken);
     }
+
+    private static bool HasValidOutput(TranslationJob job, TranslationFields source, TranslationProviderResult result)
+    {
+        var output = result.TranslatedFields;
+        return output is not null && result.FailedFieldKeys.Count == 0 &&
+            IsValidField(output.Name, 150, required: true) &&
+            IsValidField(output.Description, 500, required: !string.IsNullOrWhiteSpace(source.Description)) &&
+            (job.EntityType == TranslatableEntityType.Restaurant
+                ? IsValidField(output.Address, 300, required: !string.IsNullOrWhiteSpace(source.Address))
+                : string.IsNullOrWhiteSpace(output.Address));
+    }
+
+    private static bool IsValidField(string? value, int maxLength, bool required) =>
+        string.IsNullOrWhiteSpace(value) ? !required : value.Trim().Length <= maxLength;
 
     private async Task<int?> GetCurrentContentVersionAsync(
         TranslationJob job,
@@ -174,15 +177,15 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
         job.EntityType switch
         {
             TranslatableEntityType.Restaurant => await _context.Restaurants
-                .Where(item => item.Id == job.EntityId && !item.IsDeleted)
+                .Where(item => item.Id == job.EntityId && item.Id == job.RestaurantId && !item.IsDeleted)
                 .Select(item => (int?)item.ContentVersion)
                 .SingleOrDefaultAsync(cancellationToken),
             TranslatableEntityType.Category => await _context.Categories
-                .Where(item => item.Id == job.EntityId && !item.IsDeleted)
+                .Where(item => item.Id == job.EntityId && item.RestaurantId == job.RestaurantId && !item.IsDeleted)
                 .Select(item => (int?)item.ContentVersion)
                 .SingleOrDefaultAsync(cancellationToken),
             TranslatableEntityType.MenuItem => await _context.MenuItems
-                .Where(item => item.Id == job.EntityId && !item.IsDeleted)
+                .Where(item => item.Id == job.EntityId && item.RestaurantId == job.RestaurantId && !item.IsDeleted)
                 .Select(item => (int?)item.ContentVersion)
                 .SingleOrDefaultAsync(cancellationToken),
             _ => null
@@ -197,7 +200,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             case TranslatableEntityType.Restaurant:
             {
                 var restaurant = await _context.Restaurants
-                    .SingleAsync(item => item.Id == job.EntityId, cancellationToken);
+                    .SingleAsync(item => item.Id == job.EntityId && item.Id == job.RestaurantId, cancellationToken);
                 return await TranslationSourceContentLoader.LoadRestaurantAsync(
                     _context,
                     restaurant,
@@ -207,7 +210,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             case TranslatableEntityType.Category:
             {
                 var category = await _context.Categories
-                    .SingleAsync(item => item.Id == job.EntityId, cancellationToken);
+                    .SingleAsync(item => item.Id == job.EntityId && item.RestaurantId == job.RestaurantId, cancellationToken);
                 return await TranslationSourceContentLoader.LoadCategoryAsync(
                     _context,
                     category,
@@ -217,7 +220,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             case TranslatableEntityType.MenuItem:
             {
                 var menuItem = await _context.MenuItems
-                    .SingleAsync(item => item.Id == job.EntityId, cancellationToken);
+                    .SingleAsync(item => item.Id == job.EntityId && item.RestaurantId == job.RestaurantId, cancellationToken);
                 return await TranslationSourceContentLoader.LoadMenuItemAsync(
                     _context,
                     menuItem,
@@ -257,7 +260,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
     {
         var translation = await _context.RestaurantTranslations
             .FirstOrDefaultAsync(
-                item => item.RestaurantId == job.EntityId && item.LocaleCode == job.TargetLocaleCode,
+                item => item.RestaurantId == job.RestaurantId && item.LocaleCode == job.TargetLocaleCode,
                 cancellationToken);
 
         if (translation is null)
@@ -271,7 +274,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             _context.RestaurantTranslations.Add(translation);
         }
 
-        if (!ShouldUpdateDraft(translation.DraftSourceVersion, job.SourceVersion))
+        if (!ShouldUpdateDraft(translation.DraftSource, translation.DraftSourceVersion, job.SourceVersion))
         {
             return;
         }
@@ -283,6 +286,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
         translation.DraftSourceVersion = job.SourceVersion;
         translation.DraftStatus = TranslationStatus.NeedsReview;
         translation.DraftGeneratedAt = now;
+        translation.UpdatedAt = now;
         translation.DraftLastError = null;
     }
 
@@ -294,7 +298,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
     {
         var translation = await _context.CategoryTranslations
             .FirstOrDefaultAsync(
-                item => item.CategoryId == job.EntityId && item.LocaleCode == job.TargetLocaleCode,
+                item => item.CategoryId == job.EntityId && item.Category.RestaurantId == job.RestaurantId && item.LocaleCode == job.TargetLocaleCode,
                 cancellationToken);
 
         if (translation is null)
@@ -308,7 +312,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             _context.CategoryTranslations.Add(translation);
         }
 
-        if (!ShouldUpdateDraft(translation.DraftSourceVersion, job.SourceVersion))
+        if (!ShouldUpdateDraft(translation.DraftSource, translation.DraftSourceVersion, job.SourceVersion))
         {
             return;
         }
@@ -319,6 +323,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
         translation.DraftSourceVersion = job.SourceVersion;
         translation.DraftStatus = TranslationStatus.NeedsReview;
         translation.DraftGeneratedAt = now;
+        translation.UpdatedAt = now;
         translation.DraftLastError = null;
     }
 
@@ -330,7 +335,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
     {
         var translation = await _context.MenuItemTranslations
             .FirstOrDefaultAsync(
-                item => item.MenuItemId == job.EntityId && item.LocaleCode == job.TargetLocaleCode,
+                item => item.MenuItemId == job.EntityId && item.MenuItem.RestaurantId == job.RestaurantId && item.LocaleCode == job.TargetLocaleCode,
                 cancellationToken);
 
         if (translation is null)
@@ -344,7 +349,7 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
             _context.MenuItemTranslations.Add(translation);
         }
 
-        if (!ShouldUpdateDraft(translation.DraftSourceVersion, job.SourceVersion))
+        if (!ShouldUpdateDraft(translation.DraftSource, translation.DraftSourceVersion, job.SourceVersion))
         {
             return;
         }
@@ -355,11 +360,12 @@ public sealed class TranslationJobProcessor : ITranslationJobProcessor
         translation.DraftSourceVersion = job.SourceVersion;
         translation.DraftStatus = TranslationStatus.NeedsReview;
         translation.DraftGeneratedAt = now;
+        translation.UpdatedAt = now;
         translation.DraftLastError = null;
     }
 
-    private static bool ShouldUpdateDraft(int? existingDraftSourceVersion, int incomingSourceVersion) =>
-        existingDraftSourceVersion is null || incomingSourceVersion > existingDraftSourceVersion;
+    private static bool ShouldUpdateDraft(TranslationSource? origin, int? existingVersion, int incomingVersion) =>
+        origin != TranslationSource.Manual && (existingVersion is null || incomingVersion > existingVersion);
 
     private static void MarkSkipped(TranslationJob job, DateTime now)
     {

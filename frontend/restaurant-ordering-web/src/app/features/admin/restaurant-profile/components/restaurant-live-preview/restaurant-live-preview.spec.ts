@@ -90,16 +90,30 @@ type PreviewHarness = RestaurantLivePreview & {
   previewDirection: () => 'rtl' | 'ltr';
 };
 
-function selectLanguage(root: ParentNode, code: string): void {
-  const select = root.querySelector('[data-testid="language-switcher-select"]') as HTMLSelectElement;
-  const option = Array.from(select.options).find((entry) => entry.value === code);
-  if (!option) {
-    throw new Error(`Language option not found: ${code}`);
-  }
+function openLanguageMenu(fixture: ComponentFixture<RestaurantLivePreview>) {
+  const switcher = fixture.nativeElement.querySelector(
+    '[data-testid="live-preview-lang-switcher"]',
+  ) as HTMLElement;
+  const trigger = switcher.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(switcher.querySelector('[role="listbox"]')).toBeNull();
+  trigger.click();
+  fixture.detectChanges();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  return { trigger, switcher, menu: switcher.querySelector<HTMLElement>('[role="listbox"]')! };
+}
 
-  select.value = code;
-  select.selectedIndex = option.index;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+function selectLanguage(fixture: ComponentFixture<RestaurantLivePreview>, code: string): void {
+  const { trigger, switcher, menu } = openLanguageMenu(fixture);
+  const option = menu.querySelector<HTMLButtonElement>(
+    `[role="option"][data-testid="language-switcher-${code}"]`,
+  )!;
+  const label = option.querySelector('.language-switcher__option-name')!.textContent!.trim();
+  option.click();
+  fixture.detectChanges();
+  expect(trigger.textContent).toContain(label);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(switcher.querySelector('[role="listbox"]')).toBeNull();
 }
 
 function getPreviewModal(fixture: ComponentFixture<RestaurantLivePreview>): HTMLElement | null {
@@ -172,16 +186,19 @@ describe('RestaurantLivePreview', () => {
   });
 
   it('renders enabled preview languages from locale settings API', () => {
-    const switcher = fixture.nativeElement.querySelector(
-      '[data-testid="live-preview-lang-switcher"]',
-    ) as HTMLElement;
+    const { trigger, switcher, menu } = openLanguageMenu(fixture);
+    const options = menu.querySelectorAll<HTMLButtonElement>('[role="option"]');
+    expect(options).toHaveLength(2);
+    expect(options[0].textContent).toContain('العربية');
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+    expect(options[1].textContent).toContain('English');
+    expect(options[1].getAttribute('aria-selected')).toBe('false');
 
-    expect(switcher).toBeTruthy();
-
-    const select = switcher.querySelector('[data-testid="language-switcher-select"]') as HTMLSelectElement;
-    expect(select.options.length).toBe(2);
-    expect(select.options[0].textContent).toContain('العربية');
-    expect(select.options[1].textContent).toContain('English');
+    options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(switcher.querySelector('[role="listbox"]')).toBeNull();
+    expect(trigger.textContent).toContain('العربية');
   });
 
   it('shows real catalog items instead of mock hummus', () => {
@@ -238,7 +255,7 @@ describe('RestaurantLivePreview', () => {
     clickCategory(modal, 'تصنيف فعلي');
     fixture.detectChanges();
 
-    selectLanguage(fixture.nativeElement, 'en');
+    selectLanguage(fixture, 'en');
     fixture.detectChanges();
 
     expect(locale.contentLocale()).toBe('en');
@@ -373,19 +390,18 @@ describe('RestaurantLivePreview', () => {
 
   it('syncs admin UI locale when ar/en preview language is selected', () => {
     const locale = TestBed.inject(LocaleService);
-    locale.setLocale('en');
     fixture.componentRef.setInput('variant', 'studio');
     fixture.detectChanges();
 
-    selectLanguage(fixture.nativeElement, 'en');
-    fixture.detectChanges();
+    selectLanguage(fixture, 'en');
     expect(locale.contentLocale()).toBe('en');
     expect(locale.locale()).toBe('en');
+    expect(fixture.nativeElement.querySelector('.live-preview__frame[dir="ltr"]')).toBeTruthy();
 
-    selectLanguage(fixture.nativeElement, 'ar');
-    fixture.detectChanges();
+    selectLanguage(fixture, 'ar');
     expect(locale.contentLocale()).toBe('ar');
     expect(locale.locale()).toBe('ar');
+    expect(fixture.nativeElement.querySelector('.live-preview__frame[dir="rtl"]')).toBeTruthy();
   });
 
   it('applies studio device frame classes from toolbar buttons', () => {
@@ -483,13 +499,13 @@ describe('RestaurantLivePreview dynamic locales', () => {
       'de',
     ]);
 
-    const switcher = fixture.nativeElement.querySelector(
-      '[data-testid="live-preview-lang-switcher"]',
-    ) as HTMLElement;
-    const select = switcher.querySelector('[data-testid="language-switcher-select"]') as HTMLSelectElement;
-    expect(select.options.length).toBe(4);
-    expect(select.options[2].textContent).toContain('Français');
-    expect(select.options[3].textContent).toContain('Deutsch');
+    selectLanguage(fixture, 'en');
+    const { menu } = openLanguageMenu(fixture);
+    const options = menu.querySelectorAll('[role="option"]');
+    expect(options).toHaveLength(4);
+    expect(options[1].getAttribute('aria-selected')).toBe('true');
+    expect(options[2].textContent).toContain('Français');
+    expect(options[3].textContent).toContain('Deutsch');
   });
 
   it('selecting fr updates content locale without changing admin interface locale', () => {
@@ -498,8 +514,7 @@ describe('RestaurantLivePreview dynamic locales', () => {
     fixture.detectChanges();
 
     const locale = TestBed.inject(LocaleService);
-    selectLanguage(fixture.nativeElement, 'fr');
-    fixture.detectChanges();
+    selectLanguage(fixture, 'fr');
 
     expect(locale.contentLocale()).toBe('fr');
     expect(locale.locale()).toBe('en');

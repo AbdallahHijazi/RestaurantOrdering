@@ -1,7 +1,6 @@
+using RestaurantOrdering.Application.Common.Translation;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Application.Common.Localization;
 using RestaurantOrdering.Application.Features.MediaFiles.Commands.SetRestaurantCoverImage;
@@ -9,6 +8,7 @@ using RestaurantOrdering.Application.Features.MediaFiles.Commands.SetRestaurantL
 using RestaurantOrdering.Application.Features.MenuItems.Commands.CreateMenuItem;
 using RestaurantOrdering.Application.Features.MenuItems.Commands.UpdateMenuItem;
 using RestaurantOrdering.Application.Features.MenuItems.Queries.GetMenuItemById;
+using RestaurantOrdering.Application.Features.PublicMenu.Queries.GetPublicMenuBySlug;
 using RestaurantOrdering.Application.Features.Restaurants.Commands.UpdateRestaurant;
 using RestaurantOrdering.Application.Features.Restaurants.Common;
 using RestaurantOrdering.Application.Features.Restaurants.Queries.GetRestaurantById;
@@ -24,10 +24,7 @@ namespace RestaurantOrdering.IntegrationTests;
 
 public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
 {
-    private const string FoundationMigrationId = "20260613115635_AddDynamicMultilingualFoundation";
-    private const string BackfillMigrationId = "20260613121104_BackfillLegacyBilingualContentIntoTranslations";
-
-    private readonly string _databaseName = $"RestaurantOrdering_ML7A31_{Guid.NewGuid():N}";
+    private readonly string _databaseName = $"RestaurantOrdering_StaleTranslationTests_{Guid.NewGuid():N}";
     private readonly IDateTimeService _dateTimeService = new DateTimeService();
     private ApplicationDbContext _context = null!;
 
@@ -37,11 +34,11 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql(ConnectionString)
+            .UseSqlServer(ConnectionString)
             .Options;
 
         _context = new ApplicationDbContext(options);
-        await MigrateToAsync(FoundationMigrationId);
+        await _context.Database.MigrateAsync();
     }
 
     public async Task DisposeAsync()
@@ -75,7 +72,8 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
         var restaurant = await SeedLegacyRestaurantAsync(includeEnglish: false);
         var originalVersion = restaurant.ContentVersion;
 
-        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter())
+        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter(),
+            new TranslationJobEnqueuer(_context, _dateTimeService))
             .Handle(BuildRestaurantUpdateCommand(restaurant, nameAr: "اسم محدث"), CancellationToken.None);
 
         var updated = await _context.Restaurants.AsNoTracking().SingleAsync(item => item.Id == restaurant.Id);
@@ -84,18 +82,19 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateRestaurant_IncrementsContentVersionWhenDescriptionEnChanges()
+    public async Task UpdateRestaurant_KeepsPrimaryVersionWhenDescriptionEnChanges()
     {
         var restaurant = await SeedLegacyRestaurantAsync(includeEnglish: true);
         var originalVersion = restaurant.ContentVersion;
 
-        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter())
+        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter(),
+            new TranslationJobEnqueuer(_context, _dateTimeService))
             .Handle(
                 BuildRestaurantUpdateCommand(restaurant, descriptionEn: "Updated English description"),
                 CancellationToken.None);
 
         var updated = await _context.Restaurants.AsNoTracking().SingleAsync(item => item.Id == restaurant.Id);
-        updated.ContentVersion.Should().Be(originalVersion + 1);
+        updated.ContentVersion.Should().Be(originalVersion);
         updated.DescriptionEn.Should().Be("Updated English description");
     }
 
@@ -108,7 +107,8 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
         var originalVersion = menuItem.ContentVersion;
         var originalPrice = menuItem.Price;
 
-        await new UpdateMenuItemCommandHandler(_context, _dateTimeService, CreateWriter())
+        await new UpdateMenuItemCommandHandler(_context, _dateTimeService, CreateWriter(),
+            new TranslationJobEnqueuer(_context, _dateTimeService))
             .Handle(
                 BuildMenuItemUpdateCommand(menuItem, price: originalPrice + 5m),
                 CancellationToken.None);
@@ -149,7 +149,7 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DualRead_FallsBackToLegacyWhenTranslationRowIsStaleAfterLegacyEdit()
+    public async Task DualRead_UsesUpdatedPublicationAfterLegacyEdit()
     {
         var restaurant = await SeedLegacyRestaurantAsync(includeEnglish: false);
         await ApplyBackfillMigrationAsync();
@@ -158,7 +158,8 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
             .AsNoTracking()
             .SingleAsync(item => item.RestaurantId == restaurant.Id && item.LocaleCode == "ar")).Name;
 
-        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter())
+        await new UpdateRestaurantCommandHandler(_context, _dateTimeService, CreateWriter(),
+            new TranslationJobEnqueuer(_context, _dateTimeService))
             .Handle(BuildRestaurantUpdateCommand(restaurant, nameAr: "اسم legacy جديد"), CancellationToken.None);
 
         var dto = await new GetRestaurantByIdQueryHandler(_context)
@@ -166,6 +167,10 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
 
         dto.NameAr.Should().Be("اسم legacy جديد");
         dto.NameAr.Should().NotBe(staleTranslationName);
+        var updated = await _context.RestaurantTranslations.AsNoTracking().SingleAsync(
+            item => item.RestaurantId == restaurant.Id && item.LocaleCode == "ar");
+        updated.Name.Should().Be(dto.NameAr);
+        updated.PublishedSourceVersion.Should().Be(restaurant.ContentVersion);
     }
 
     [Fact]
@@ -188,7 +193,6 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
             DraftSource = TranslationSource.Machine,
             DraftSourceVersion = restaurant.ContentVersion,
             DraftGeneratedAt = DateTime.UtcNow,
-            PublishedSourceVersion = restaurant.ContentVersion,
             CreatedAt = DateTime.UtcNow
         });
 
@@ -225,13 +229,14 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DualRead_NewMenuItemWithoutTranslationRowFallsBackToLegacy()
+    public async Task DualRead_NewMenuItemUsesPublicationFromLegacyCreate()
     {
         var restaurant = await SeedLegacyRestaurantAsync(includeEnglish: true);
         var category = await SeedLegacyCategoryAsync(restaurant.Id, includeEnglish: true);
         await ApplyBackfillMigrationAsync();
 
-        var created = await new CreateMenuItemCommandHandler(_context, _dateTimeService, CreateWriter())
+        var created = await new CreateMenuItemCommandHandler(_context, _dateTimeService, CreateWriter(),
+            new TranslationJobEnqueuer(_context, _dateTimeService))
             .Handle(
                 new CreateMenuItemCommand(
                     restaurant.Id,
@@ -289,13 +294,62 @@ public sealed class StaleTranslationReadPreventionTests : IAsyncLifetime
         PublishedTranslationDualRead.ResolveOptional("Translation", 1, 2, "Legacy").Should().Be("Legacy");
     }
 
-    private async Task ApplyBackfillMigrationAsync() =>
-        await MigrateToAsync(BackfillMigrationId);
-
-    private async Task MigrateToAsync(string migrationId)
+    [Fact]
+    public async Task PublicMenu_UsesCurrentPrimaryAndHidesStalePublicationsAndDraftsFromBilingualFields()
     {
-        var migrator = _context.Database.GetService<IMigrator>();
-        await migrator.MigrateAsync(migrationId);
+        var restaurant = await SeedLegacyRestaurantAsync(includeEnglish: true);
+        var category = await SeedLegacyCategoryAsync(restaurant.Id, includeEnglish: true);
+        var item = await SeedLegacyMenuItemAsync(restaurant.Id, category.Id, includeEnglish: true);
+        await ApplyBackfillMigrationAsync();
+
+        var primary = await _context.RestaurantTranslations.SingleAsync(
+            row => row.RestaurantId == restaurant.Id && row.LocaleCode == "ar");
+        primary.Name = "مطعم معتمد يدويًا";
+        primary.PublishedSource = TranslationSource.Manual;
+        primary.ApprovedAt = DateTime.UtcNow;
+
+        var english = await _context.RestaurantTranslations.SingleAsync(
+            row => row.RestaurantId == restaurant.Id && row.LocaleCode == "en");
+        english.PublishedSourceVersion = restaurant.ContentVersion - 1;
+        english.DraftName = "Unpublished restaurant";
+        english.DraftSourceVersion = restaurant.ContentVersion;
+        english.DraftSource = TranslationSource.Machine;
+        english.DraftStatus = TranslationStatus.NeedsReview;
+
+        var englishCategory = await _context.CategoryTranslations.SingleAsync(
+            row => row.CategoryId == category.Id && row.LocaleCode == "en");
+        englishCategory.PublishedSourceVersion = category.ContentVersion - 1;
+        var englishItem = await _context.MenuItemTranslations.SingleAsync(
+            row => row.MenuItemId == item.Id && row.LocaleCode == "en");
+        englishItem.PublishedSourceVersion = item.ContentVersion - 1;
+        await _context.SaveChangesAsync();
+
+        var menu = await new GetPublicMenuBySlugQueryHandler(_context, new PublicLocaleResolver())
+            .Handle(new GetPublicMenuBySlugQuery(restaurant.Slug, "en"), CancellationToken.None);
+        menu.SupportedLocales.Should().Contain(locale => locale.Code == "en");
+        menu.Name.Should().Be("مطعم معتمد يدويًا");
+        menu.NameAr.Should().Be(menu.Name);
+        menu.NameEn.Should().BeNull();
+        menu.DescriptionEn.Should().BeNull();
+        menu.AddressEn.Should().BeNull();
+        var publicCategory = menu.Categories.Should().ContainSingle().Subject;
+        publicCategory.Name.Should().Be(category.NameAr);
+        publicCategory.ResolvedLocale.Should().Be("ar");
+        publicCategory.NameEn.Should().BeNull();
+        var publicItem = publicCategory.Items.Should().ContainSingle().Subject;
+        publicItem.Name.Should().Be(item.NameAr);
+        publicItem.ResolvedLocale.Should().Be("ar");
+        publicItem.NameEn.Should().BeNull();
+    }
+
+    private async Task ApplyBackfillMigrationAsync()
+    {
+        // The current model requires the latest schema. Replay the actual migration statements
+        // against legacy rows seeded by this test after the migrations have run.
+        foreach (var statement in LegacyBilingualBackfillMigrationSql.AllBackfillStatements)
+        {
+            await _context.Database.ExecuteSqlRawAsync(statement);
+        }
     }
 
     private static UpdateRestaurantCommand BuildRestaurantUpdateCommand(

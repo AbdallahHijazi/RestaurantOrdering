@@ -16,6 +16,7 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly IRestaurantPermissionService _permissionService;
+    private readonly IRestaurantAuthorizationService _authorizationService;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublishedTranslationWriter _publishedTranslationWriter;
     private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
@@ -24,6 +25,7 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         IRestaurantPermissionService permissionService,
+        IRestaurantAuthorizationService authorizationService,
         IDateTimeService dateTimeService,
         IPublishedTranslationWriter publishedTranslationWriter,
         ITranslationJobEnqueuer translationJobEnqueuer)
@@ -31,6 +33,7 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
         _context = context;
         _currentUserService = currentUserService;
         _permissionService = permissionService;
+        _authorizationService = authorizationService;
         _dateTimeService = dateTimeService;
         _publishedTranslationWriter = publishedTranslationWriter;
         _translationJobEnqueuer = translationJobEnqueuer;
@@ -57,6 +60,13 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
             throw new NotFoundException("Restaurant", request.RestaurantId);
         }
 
+        if (request.Profile is not null)
+        {
+            // The full-profile contract keeps the legacy ownership restriction on contact and identity fields.
+            await _authorizationService.EnsureCurrentUserOwnsRestaurantAsync(restaurant.Id, cancellationToken);
+            await request.Profile.ApplyAsync(_context, restaurant, cancellationToken);
+        }
+
         var defaultLocale = await _publishedTranslationWriter.GetRestaurantDefaultLocaleAsync(
             request.RestaurantId,
             cancellationToken);
@@ -79,7 +89,6 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
             description,
             address);
 
-        PrimaryLocaleLegacySync.ApplyRestaurant(restaurant, defaultLocale, name, description, address);
         restaurant.UpdatedAt = _dateTimeService.UtcNow;
 
         if (contentChanged)
@@ -117,6 +126,7 @@ public sealed class UpdateRestaurantProfileContentCommandHandler
         translations.TryGetValue("ar", out var arTranslation);
         translations.TryGetValue("en", out var enTranslation);
 
-        return restaurant.ToDto(logoUrl, coverImageUrl, arTranslation, enTranslation);
+        return restaurant.ToDto(logoUrl, coverImageUrl, arTranslation, enTranslation,
+            new PublicLocalizedContent(name, description, address, defaultLocale, FallbackApplied: false));
     }
 }

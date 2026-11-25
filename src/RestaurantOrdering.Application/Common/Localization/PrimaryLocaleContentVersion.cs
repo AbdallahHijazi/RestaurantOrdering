@@ -12,23 +12,30 @@ internal static class PrimaryLocaleContentVersion
         string defaultLocale,
         CancellationToken cancellationToken)
     {
-        if (string.Equals(defaultLocale, "ar", StringComparison.Ordinal))
-        {
-            return (category.NameAr, category.DescriptionAr);
-        }
-
-        if (string.Equals(defaultLocale, "en", StringComparison.Ordinal))
-        {
-            return (category.NameEn, category.DescriptionEn);
-        }
-
         var translation = await context.CategoryTranslations
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 item => item.CategoryId == category.Id && item.LocaleCode == defaultLocale,
                 cancellationToken);
 
-        return (translation?.Name, translation?.Description);
+        if (translation?.PublishedSourceVersion == category.ContentVersion &&
+            !string.IsNullOrWhiteSpace(translation.Name))
+        {
+            return (translation.Name, translation.Description);
+        }
+
+        // Only historical compatibility content can substitute for an absent publication.
+        if (translation?.PublishedSourceVersion is not null)
+        {
+            return default;
+        }
+
+        return defaultLocale switch
+        {
+            "ar" => (category.NameAr, category.DescriptionAr),
+            "en" => (category.NameEn, category.DescriptionEn),
+            _ => default
+        };
     }
 
     public static async Task<(string? Name, string? Description)> GetMenuItemContentAsync(
@@ -37,23 +44,30 @@ internal static class PrimaryLocaleContentVersion
         string defaultLocale,
         CancellationToken cancellationToken)
     {
-        if (string.Equals(defaultLocale, "ar", StringComparison.Ordinal))
-        {
-            return (menuItem.NameAr, menuItem.DescriptionAr);
-        }
-
-        if (string.Equals(defaultLocale, "en", StringComparison.Ordinal))
-        {
-            return (menuItem.NameEn, menuItem.DescriptionEn);
-        }
-
         var translation = await context.MenuItemTranslations
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 item => item.MenuItemId == menuItem.Id && item.LocaleCode == defaultLocale,
                 cancellationToken);
 
-        return (translation?.Name, translation?.Description);
+        if (translation?.PublishedSourceVersion == menuItem.ContentVersion &&
+            !string.IsNullOrWhiteSpace(translation.Name))
+        {
+            return (translation.Name, translation.Description);
+        }
+
+        // Only historical compatibility content can substitute for an absent publication.
+        if (translation?.PublishedSourceVersion is not null)
+        {
+            return default;
+        }
+
+        return defaultLocale switch
+        {
+            "ar" => (menuItem.NameAr, menuItem.DescriptionAr),
+            "en" => (menuItem.NameEn, menuItem.DescriptionEn),
+            _ => default
+        };
     }
 
     public static async Task<(string? Name, string? Description, string? Address)> GetRestaurantContentAsync(
@@ -62,23 +76,30 @@ internal static class PrimaryLocaleContentVersion
         string defaultLocale,
         CancellationToken cancellationToken)
     {
-        if (string.Equals(defaultLocale, "ar", StringComparison.Ordinal))
-        {
-            return (restaurant.NameAr, restaurant.DescriptionAr, restaurant.AddressAr);
-        }
-
-        if (string.Equals(defaultLocale, "en", StringComparison.Ordinal))
-        {
-            return (restaurant.NameEn, restaurant.DescriptionEn, restaurant.AddressEn);
-        }
-
         var translation = await context.RestaurantTranslations
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 item => item.RestaurantId == restaurant.Id && item.LocaleCode == defaultLocale,
                 cancellationToken);
 
-        return (translation?.Name, translation?.Description, translation?.Address);
+        if (translation?.PublishedSourceVersion == restaurant.ContentVersion &&
+            !string.IsNullOrWhiteSpace(translation.Name))
+        {
+            return (translation.Name, translation.Description, translation.Address);
+        }
+
+        // Only historical compatibility content can substitute for an absent publication.
+        if (translation?.PublishedSourceVersion is not null)
+        {
+            return default;
+        }
+
+        return defaultLocale switch
+        {
+            "ar" => (restaurant.NameAr, restaurant.DescriptionAr, restaurant.AddressAr),
+            "en" => (restaurant.NameEn, restaurant.DescriptionEn, restaurant.AddressEn),
+            _ => default
+        };
     }
 
     public static bool BumpCategoryIfPrimaryContentChanged(

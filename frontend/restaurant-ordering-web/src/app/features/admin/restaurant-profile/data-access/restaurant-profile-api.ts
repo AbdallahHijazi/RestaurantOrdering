@@ -61,10 +61,14 @@ export type BrandingSaveError =
   | 'timezone-save'
   | 'profile-reload';
 
+type RestaurantProfileDetails = Omit<UpdateRestaurantApiRequest,
+  'nameAr' | 'nameEn' | 'descriptionAr' | 'descriptionEn' | 'addressAr' | 'addressEn'>;
+
 export interface UpdateProfileContentApiRequest {
   name: string;
   description?: string | null;
   address?: string | null;
+  profile?: RestaurantProfileDetails;
 }
 
 /**
@@ -90,11 +94,7 @@ export class RestaurantProfileApiService {
       });
     }
 
-    const updateRequest = this.toUpdateRestaurantRequest(
-      formValue,
-      formValue.defaultLocale ?? 'ar',
-    );
-    return this.updateRestaurant(restaurantId, updateRequest).pipe(
+    return this.updateProfileContent(restaurantId, this.toProfileUpdateRequest(formValue)).pipe(
       map(() => ({ mode: 'api' as const, scope: 'restaurant' as const, message: 'restaurant-saved' })),
     );
   }
@@ -119,11 +119,7 @@ export class RestaurantProfileApiService {
         this.uploadPendingMedia(restaurantId, branding.pendingCoverFile, branding.uploadedCover).pipe(
           catchError(() => throwError(() => ({ type: 'cover-upload' satisfies BrandingSaveError }))),
           switchMap((uploadedCover) => {
-            const updateRequest = this.toUpdateRestaurantRequest(
-              formValue,
-              formValue.defaultLocale ?? 'ar',
-            );
-            return this.updateRestaurant(restaurantId, updateRequest).pipe(
+            return this.updateProfileContent(restaurantId, this.toProfileUpdateRequest(formValue)).pipe(
               catchError(() => throwError(() => ({ type: 'profile-save' satisfies BrandingSaveError }))),
               switchMap((restaurant) => {
                 const logoLink$ = uploadedLogo
@@ -309,15 +305,25 @@ export class RestaurantProfileApiService {
     });
 
     return {
-      slug: form.slug.trim().toLowerCase(),
+      ...this.toProfileDetails(form),
       nameAr: legacy.nameAr.trim(),
       nameEn: legacy.nameEn?.trim() || null,
       descriptionAr: legacy.descriptionAr?.trim() || null,
       descriptionEn: legacy.descriptionEn?.trim() || null,
-      phoneNumber: form.phoneNumber.trim(),
-      whatsAppNumber: form.whatsAppNumber.trim() || null,
       addressAr: legacy.addressAr?.trim() || null,
       addressEn: legacy.addressEn?.trim() || null,
+    };
+  }
+
+  toProfileUpdateRequest(form: RestaurantProfileFormValue): UpdateProfileContentApiRequest {
+    return { ...toProfileContentRequest(form.profileContent), profile: this.toProfileDetails(form) };
+  }
+
+  private toProfileDetails(form: RestaurantProfileFormValue): RestaurantProfileDetails {
+    return {
+      slug: form.slug.trim().toLowerCase(),
+      phoneNumber: form.phoneNumber.trim(),
+      whatsAppNumber: form.whatsAppNumber.trim() || null,
       latitude: null,
       longitude: null,
       accentColor: form.primaryAccentColor.trim(),

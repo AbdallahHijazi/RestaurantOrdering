@@ -9,7 +9,8 @@ public interface ITranslationJobProcessor
     Task<TranslationJobProcessResult> ProcessClaimedJobAsync(
         Guid jobId,
         string workerId,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        DateTime? expectedClaimedAt = null);
 }
 
 public sealed record TranslationJobProcessResult(

@@ -58,8 +58,6 @@ public sealed class CreateCatalogCategoryCommandHandler
             CreatedAt = _dateTimeService.UtcNow
         };
 
-        PrimaryLocaleLegacySync.ApplyCategory(category, defaultLocale, name, description);
-
         _context.Categories.Add(category);
         await _publishedTranslationWriter.UpsertCategoryPrimaryLocaleTranslationAsync(
             category,

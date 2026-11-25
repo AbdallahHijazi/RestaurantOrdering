@@ -39,6 +39,11 @@
       </div>
     }
 
+    @if (item.isJobOnly) {
+      @if (item.draftStatus === 'Failed') {
+        <p role="alert">{{ localeService.uiText('translationReviewJobFailed') }}</p>
+      }
+    } @else {
     <div class="translation-review-detail__grid">
       <section class="translation-review-detail__section">
         <h3>{{ localeService.uiText('translationReviewPublishedHeading') }}</h3>
@@ -100,16 +105,22 @@
       </section>
     </div>
 
+    }
+
     <div class="translation-review-detail__actions">
+      @if (!item.isJobOnly) {
       <button
         appIconButton
         icon="save"
-        [label]="localeService.uiText('translationReviewSaveDraft')"
+        [label]="localeService.uiText(item.isStale && item.draftSource === 'Manual'
+          ? 'translationReviewConfirmSource' : 'translationReviewSaveDraft')"
         [loading]="saving()"
         data-testid="translation-review-save-draft"
         [disabled]="saving()"
         (click)="onSaveDraft()"
       ></button>
+
+      }
 
       @if (canRetry(item)) {
         <button

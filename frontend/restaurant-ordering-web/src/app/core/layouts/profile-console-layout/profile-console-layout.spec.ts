@@ -303,6 +303,7 @@ describe('ProfileConsoleLayout', () => {
   });
 
   it('renders dynamic language switcher and icon-only logout', () => {
+    fixture.detectChanges();
     const switcher = fixture.nativeElement.querySelector(
       '[data-testid="profile-console-language-switcher"] app-language-switcher',
     );
@@ -311,7 +312,11 @@ describe('ProfileConsoleLayout', () => {
     ) as HTMLButtonElement;
 
     expect(switcher).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('[data-testid="language-switcher-select"]')).toBeTruthy();
+    const trigger = switcher.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(fixture.nativeElement.querySelector('[data-testid="language-switcher-ar"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="language-switcher-en"]')).toBeTruthy();
     expect(logoutButton.querySelector('svg')).toBeTruthy();

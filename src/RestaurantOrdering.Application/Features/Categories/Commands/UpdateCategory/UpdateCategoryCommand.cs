@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using MediatR;
 using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.Categories.DTOs;
@@ -12,4 +13,4 @@ public sealed record UpdateCategoryCommand(
     string? DescriptionAr,
     string? DescriptionEn,
     int DisplayOrder,
-    bool IsActive) : IRequest<CategoryDto>, IRestaurantDashboardScopedRequest;
+    bool IsActive) : IRequest<CategoryDto>, IRestaurantDashboardScopedRequest, ITranslationWriteRequest;

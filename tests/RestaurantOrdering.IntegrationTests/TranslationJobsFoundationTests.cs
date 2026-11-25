@@ -192,8 +192,12 @@ public sealed class TranslationJobsFoundationTests : IClassFixture<TestWebApplic
         jobs.Count(item => item.SourceVersion == 2).Should().Be(2);
     }
 
-    [Fact]
-    public async Task UpdateMenuItem_PriceOnlyChange_DoesNotQueueNewJobs()
+    [Theory]
+    [InlineData("price")]
+    [InlineData("discount")]
+    [InlineData("availability")]
+    [InlineData("order")]
+    public async Task UpdateMenuItem_NonContentChange_KeepsVersionAndJobs(string field)
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         await ConfigureTranslationJobsAsync(
@@ -214,6 +218,10 @@ public sealed class TranslationJobsFoundationTests : IClassFixture<TestWebApplic
         var jobsAfterCreate = await CountJobsForEntityAsync(created!.Id);
         jobsAfterCreate.Should().Be(1);
 
+        var price = field == "price" ? 20m : 10m;
+        var discount = field == "discount" ? new MenuDiscount(MenuDiscountType.Percentage, 15m) : null;
+        var isAvailable = field != "availability";
+        var displayOrder = field == "order" ? 2 : 1;
         var updateResponse = await client.PutAsJsonAsync(
             $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}/catalog/menu-items/{created.Id}",
             new
@@ -221,16 +229,24 @@ public sealed class TranslationJobsFoundationTests : IClassFixture<TestWebApplic
                 CategoryId = TestDataSeeder.CategoryAId,
                 Name = "صنف",
                 Description = "وصف",
-                Price = 20m,
-                DiscountPrice = (decimal?)null,
+                Price = price,
+                Discount = discount,
                 ImageFileId = (Guid?)null,
-                DisplayOrder = 1,
-                IsAvailable = true,
+                DisplayOrder = displayOrder,
+                IsAvailable = isAvailable,
                 IsActive = true
             });
         updateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         (await CountJobsForEntityAsync(created.Id)).Should().Be(jobsAfterCreate);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var saved = await db.MenuItems.AsNoTracking().SingleAsync(item => item.Id == created.Id);
+        saved.ContentVersion.Should().Be(1);
+        saved.Price.Should().Be(price);
+        saved.Discount.Should().Be(discount);
+        saved.IsAvailable.Should().Be(isAvailable);
+        saved.DisplayOrder.Should().Be(displayOrder);
     }
 
     [Fact]

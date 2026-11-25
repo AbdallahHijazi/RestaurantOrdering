@@ -62,7 +62,6 @@ public sealed class UpdateCatalogCategoryCommandHandler
             name,
             description);
 
-        PrimaryLocaleLegacySync.ApplyCategory(category, defaultLocale, name, description);
         category.DisplayOrder = request.DisplayOrder;
         category.IsActive = request.IsActive;
         category.UpdatedAt = _dateTimeService.UtcNow;

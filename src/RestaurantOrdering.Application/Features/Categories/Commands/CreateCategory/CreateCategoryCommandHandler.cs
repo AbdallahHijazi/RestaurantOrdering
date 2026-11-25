@@ -1,4 +1,5 @@
 using MediatR;
+using RestaurantOrdering.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
@@ -15,15 +16,18 @@ public sealed class CreateCategoryCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
 
     public CreateCategoryCommandHandler(
         IApplicationDbContext context,
         IDateTimeService dateTimeService,
-        IPublishedTranslationWriter publishedTranslationWriter)
+        IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer)
     {
         _context = context;
         _dateTimeService = dateTimeService;
         _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
     }
 
     public async Task<CategoryDto> Handle(
@@ -55,12 +59,17 @@ public sealed class CreateCategoryCommandHandler
             CreatedAt = _dateTimeService.UtcNow
         };
 
+        var source = await _publishedTranslationWriter.GetRestaurantDefaultLocaleAsync(
+            request.RestaurantId, cancellationToken);
+        TranslatableContentVersion.RequireLegacySourceName(source, category.NameAr, category.NameEn);
         _context.Categories.Add(category);
         await _publishedTranslationWriter.UpsertCategoryPublishedTranslationsAsync(
             category,
             isManualEdit: false,
             cancellationToken);
 
+        await _translationJobEnqueuer.EnqueueForEntityAsync(request.RestaurantId, TranslatableEntityType.Category,
+            category.Id, category.ContentVersion, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
         var translations = await LegacyBilingualTranslationLoader.LoadCategoriesAsync(

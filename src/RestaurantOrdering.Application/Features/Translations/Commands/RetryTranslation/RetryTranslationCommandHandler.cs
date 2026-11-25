@@ -51,6 +51,7 @@ public sealed class RetryTranslationCommandHandler
 
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 ToEntityType(resolved.Kind),
                 resolved.EntityId,
                 resolved.LocaleCode,
@@ -77,6 +78,7 @@ public sealed class RetryTranslationCommandHandler
 
             hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 ToEntityType(resolved.Kind),
                 resolved.EntityId,
                 resolved.LocaleCode,

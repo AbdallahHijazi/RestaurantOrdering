@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Localization;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Domain.Entities;
@@ -21,11 +22,26 @@ internal sealed class ResolvedTranslation
     public string LocaleCode { get; init; } = string.Empty;
     public int ContentVersion { get; init; }
     public string EntityDisplayName { get; init; } = string.Empty;
+    public TranslationJob? Job { get; init; }
     public RestaurantTranslation? RestaurantTranslation { get; init; }
     public CategoryTranslation? CategoryTranslation { get; init; }
     public MenuItemTranslation? MenuItemTranslation { get; init; }
 
     public TranslationReviewSnapshot ToSnapshot(bool hasFailedJobForCurrentVersion) =>
+        Job is not null ? new TranslationReviewSnapshot
+        {
+            TranslationId = Job.Id,
+            EntityType = Job.EntityType,
+            EntityId = EntityId,
+            RestaurantId = RestaurantId,
+            LocaleCode = LocaleCode,
+            EntityDisplayName = EntityDisplayName,
+            ContentVersion = ContentVersion,
+            DraftStatus = Job.Status == TranslationJobStatus.Failed ? TranslationStatus.Failed : TranslationStatus.Pending,
+            UpdatedAt = Job.CompletedAt ?? Job.CreatedAt,
+            HasFailedJobForCurrentVersion = Job.Status == TranslationJobStatus.Failed,
+            IsJobOnly = true
+        } :
         Kind switch
         {
             TranslationReviewKind.Restaurant => CreateSnapshot(
@@ -150,6 +166,7 @@ internal static class TranslationReviewLoader
         Guid translationId,
         CancellationToken cancellationToken)
     {
+        var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
         var restaurantTranslation = await context.RestaurantTranslations
             .Include(item => item.Restaurant)
             .FirstOrDefaultAsync(item => item.Id == translationId, cancellationToken);
@@ -169,7 +186,8 @@ internal static class TranslationReviewLoader
                 EntityId = restaurantTranslation.RestaurantId,
                 LocaleCode = restaurantTranslation.LocaleCode,
                 ContentVersion = restaurantTranslation.Restaurant.ContentVersion,
-                EntityDisplayName = restaurantTranslation.Restaurant.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
+                    context, restaurantTranslation.Restaurant, primaryLocale, cancellationToken)).Name ?? restaurantTranslation.Restaurant.NameAr,
                 RestaurantTranslation = restaurantTranslation
             };
         }
@@ -193,7 +211,8 @@ internal static class TranslationReviewLoader
                 EntityId = categoryTranslation.CategoryId,
                 LocaleCode = categoryTranslation.LocaleCode,
                 ContentVersion = categoryTranslation.Category.ContentVersion,
-                EntityDisplayName = categoryTranslation.Category.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetCategoryContentAsync(
+                    context, categoryTranslation.Category, primaryLocale, cancellationToken)).Name ?? categoryTranslation.Category.NameAr,
                 CategoryTranslation = categoryTranslation
             };
         }
@@ -217,12 +236,68 @@ internal static class TranslationReviewLoader
                 EntityId = menuItemTranslation.MenuItemId,
                 LocaleCode = menuItemTranslation.LocaleCode,
                 ContentVersion = menuItemTranslation.MenuItem.ContentVersion,
-                EntityDisplayName = menuItemTranslation.MenuItem.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
+                    context, menuItemTranslation.MenuItem, primaryLocale, cancellationToken)).Name ?? menuItemTranslation.MenuItem.NameAr,
                 MenuItemTranslation = menuItemTranslation
             };
         }
 
+        var failedJob = await context.TranslationJobs
+            .Where(job => job.RestaurantId == restaurantId && job.Id == translationId &&
+                          job.Status == TranslationJobStatus.Failed)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (failedJob is not null && await ResolveJobAsync(context, failedJob, primaryLocale, cancellationToken) is { } resolved)
+        {
+            return resolved;
+        }
+
         throw new TranslationReviewNotFoundException();
+    }
+
+    private static async Task<ResolvedTranslation?> ResolveJobAsync(
+        IApplicationDbContext context, TranslationJob job, string primaryLocale, CancellationToken cancellationToken)
+    {
+        string? name;
+        switch (job.EntityType)
+        {
+            case TranslatableEntityType.Restaurant:
+                var restaurant = await context.Restaurants.AsNoTracking().SingleOrDefaultAsync(item =>
+                    item.Id == job.RestaurantId && item.Id == job.EntityId && !item.IsDeleted &&
+                    item.ContentVersion == job.SourceVersion, cancellationToken);
+                if (restaurant is null) return null;
+                name = (await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
+                    context, restaurant, primaryLocale, cancellationToken)).Name;
+                break;
+            case TranslatableEntityType.Category:
+                var category = await context.Categories.AsNoTracking().SingleOrDefaultAsync(item =>
+                    item.RestaurantId == job.RestaurantId && item.Id == job.EntityId && !item.IsDeleted &&
+                    item.ContentVersion == job.SourceVersion, cancellationToken);
+                if (category is null) return null;
+                name = (await PrimaryLocaleContentVersion.GetCategoryContentAsync(
+                    context, category, primaryLocale, cancellationToken)).Name;
+                break;
+            case TranslatableEntityType.MenuItem:
+                var menuItem = await context.MenuItems.AsNoTracking().SingleOrDefaultAsync(item =>
+                    item.RestaurantId == job.RestaurantId && item.Id == job.EntityId && !item.IsDeleted &&
+                    item.ContentVersion == job.SourceVersion, cancellationToken);
+                if (menuItem is null) return null;
+                name = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
+                    context, menuItem, primaryLocale, cancellationToken)).Name;
+                break;
+            default:
+                return null;
+        }
+
+        return new ResolvedTranslation
+        {
+            TranslationId = job.Id,
+            RestaurantId = job.RestaurantId,
+            EntityId = job.EntityId,
+            LocaleCode = job.TargetLocaleCode,
+            ContentVersion = job.SourceVersion,
+            EntityDisplayName = name ?? string.Empty,
+            Job = job
+        };
     }
 
     public static async Task<IReadOnlyList<TranslationReviewSnapshot>> ListAsync(
@@ -250,6 +325,26 @@ internal static class TranslationReviewLoader
             snapshots.AddRange(await LoadMenuItemSnapshotsAsync(context, restaurantId, locale, status, cancellationToken));
         }
 
+        if (status is null or TranslationStatus.Failed)
+        {
+            var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
+            var visible = snapshots.Select(item => (item.EntityType, item.EntityId, item.LocaleCode)).ToHashSet();
+            var failedJobs = await context.TranslationJobs.AsNoTracking()
+                .Where(job => job.RestaurantId == restaurantId && job.Status == TranslationJobStatus.Failed &&
+                    (entityType == null || job.EntityType == entityType) &&
+                    (locale == null || job.TargetLocaleCode == locale))
+                .ToListAsync(cancellationToken);
+
+            foreach (var job in failedJobs)
+            {
+                if (!visible.Contains((job.EntityType, job.EntityId, job.TargetLocaleCode)) &&
+                    await ResolveJobAsync(context, job, primaryLocale, cancellationToken) is { } resolved)
+                {
+                    snapshots.Add(resolved.ToSnapshot(hasFailedJobForCurrentVersion: true));
+                }
+            }
+        }
+
         return snapshots
             .OrderByDescending(item => item.UpdatedAt ?? DateTime.MinValue)
             .ThenBy(item => item.EntityType)
@@ -259,13 +354,14 @@ internal static class TranslationReviewLoader
 
     public static async Task<bool> HasFailedJobForCurrentVersionAsync(
         IApplicationDbContext context,
+        Guid restaurantId,
         TranslatableEntityType entityType,
         Guid entityId,
         string localeCode,
         int contentVersion,
         CancellationToken cancellationToken) =>
         await context.TranslationJobs.AnyAsync(
-            item => item.EntityType == entityType
+            item => item.RestaurantId == restaurantId && item.EntityType == entityType
                     && item.EntityId == entityId
                     && item.TargetLocaleCode == localeCode
                     && item.SourceVersion == contentVersion
@@ -279,6 +375,7 @@ internal static class TranslationReviewLoader
         TranslationStatus? status,
         CancellationToken cancellationToken)
     {
+        var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
         var query = context.RestaurantTranslations
             .AsNoTracking()
             .Include(item => item.Restaurant)
@@ -296,6 +393,7 @@ internal static class TranslationReviewLoader
         {
             var hasFailedJob = await HasFailedJobForCurrentVersionAsync(
                 context,
+                restaurantId,
                 TranslatableEntityType.Restaurant,
                 row.RestaurantId,
                 row.LocaleCode,
@@ -309,7 +407,8 @@ internal static class TranslationReviewLoader
                 EntityId = row.RestaurantId,
                 RestaurantId = row.RestaurantId,
                 LocaleCode = row.LocaleCode,
-                EntityDisplayName = row.Restaurant.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
+                    context, row.Restaurant, primaryLocale, cancellationToken)).Name ?? row.Restaurant.NameAr,
                 ContentVersion = row.Restaurant.ContentVersion,
                 DraftStatus = row.DraftStatus,
                 DraftSource = row.DraftSource,
@@ -335,6 +434,7 @@ internal static class TranslationReviewLoader
         TranslationStatus? status,
         CancellationToken cancellationToken)
     {
+        var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
         var query = context.CategoryTranslations
             .AsNoTracking()
             .Include(item => item.Category)
@@ -352,6 +452,7 @@ internal static class TranslationReviewLoader
         {
             var hasFailedJob = await HasFailedJobForCurrentVersionAsync(
                 context,
+                restaurantId,
                 TranslatableEntityType.Category,
                 row.CategoryId,
                 row.LocaleCode,
@@ -365,7 +466,8 @@ internal static class TranslationReviewLoader
                 EntityId = row.CategoryId,
                 RestaurantId = row.Category.RestaurantId,
                 LocaleCode = row.LocaleCode,
-                EntityDisplayName = row.Category.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetCategoryContentAsync(
+                    context, row.Category, primaryLocale, cancellationToken)).Name ?? row.Category.NameAr,
                 ContentVersion = row.Category.ContentVersion,
                 DraftStatus = row.DraftStatus,
                 DraftSource = row.DraftSource,
@@ -389,6 +491,7 @@ internal static class TranslationReviewLoader
         TranslationStatus? status,
         CancellationToken cancellationToken)
     {
+        var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
         var query = context.MenuItemTranslations
             .AsNoTracking()
             .Include(item => item.MenuItem)
@@ -406,6 +509,7 @@ internal static class TranslationReviewLoader
         {
             var hasFailedJob = await HasFailedJobForCurrentVersionAsync(
                 context,
+                restaurantId,
                 TranslatableEntityType.MenuItem,
                 row.MenuItemId,
                 row.LocaleCode,
@@ -419,7 +523,8 @@ internal static class TranslationReviewLoader
                 EntityId = row.MenuItemId,
                 RestaurantId = row.MenuItem.RestaurantId,
                 LocaleCode = row.LocaleCode,
-                EntityDisplayName = row.MenuItem.NameAr,
+                EntityDisplayName = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
+                    context, row.MenuItem, primaryLocale, cancellationToken)).Name ?? row.MenuItem.NameAr,
                 ContentVersion = row.MenuItem.ContentVersion,
                 DraftStatus = row.DraftStatus,
                 DraftSource = row.DraftSource,
@@ -435,6 +540,11 @@ internal static class TranslationReviewLoader
 
         return snapshots;
     }
+
+    private static async Task<string> GetPrimaryLocaleAsync(
+        IApplicationDbContext context, Guid restaurantId, CancellationToken cancellationToken) =>
+        await context.RestaurantSettings.Where(settings => settings.RestaurantId == restaurantId)
+            .Select(settings => settings.DefaultLocale).SingleOrDefaultAsync(cancellationToken) ?? "ar";
 
     private static IQueryable<RestaurantTranslation> ApplyReviewQueueFilter(IQueryable<RestaurantTranslation> query) =>
         query.Where(item =>

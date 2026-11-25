@@ -49,7 +49,7 @@ public sealed class ApproveTranslationCommandHandler
                 request.TranslationId,
                 cancellationToken);
 
-            TranslationReviewValidation.EnsureApprovable(resolved);
+            TranslationReviewValidation.EnsureApprovable(resolved, request.ExpectedUpdatedAt, request.ExpectedSourceVersion);
 
             var approvedAt = _dateTimeService.UtcNow;
             TranslationReviewMutations.ApplyApproval(resolved, userId, approvedAt);
@@ -66,6 +66,7 @@ public sealed class ApproveTranslationCommandHandler
 
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 ToEntityType(resolved.Kind),
                 resolved.EntityId,
                 resolved.LocaleCode,

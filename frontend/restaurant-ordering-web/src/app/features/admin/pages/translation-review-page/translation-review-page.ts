@@ -262,7 +262,7 @@ export class TranslationReviewPage {
   }): void {
     const restaurantId = this.authService.restaurantId();
     const item = this.reviewItem();
-    if (!restaurantId || !item) {
+    if (!restaurantId || !item || item.isJobOnly) {
       return;
     }
 
@@ -270,7 +270,12 @@ export class TranslationReviewPage {
     this.reviewError.set(null);
 
     this.translationReviewApi
-      .updateDraft(restaurantId, item.translationId, payload)
+      .updateDraft(restaurantId, item.translationId, {
+        ...payload,
+        ...(item.updatedAt ? { expectedUpdatedAt: item.updatedAt } : {}),
+        ...(item.isStale && item.draftSource === 'Manual'
+          ? { confirmSourceVersion: item.currentContentVersion } : {}),
+      })
       .pipe(
         finalize(() => this.reviewSaving.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -453,7 +458,8 @@ export class TranslationReviewPage {
     }
 
     this.translationReviewApi
-      .approveTranslation(restaurantId, translationId)
+      .approveTranslation(restaurantId, translationId,
+        fromReview ? this.reviewItem() ?? undefined : this.items().find((item) => item.translationId === translationId))
       .pipe(
         finalize(() => {
           this.setRowBusy(translationId, false);

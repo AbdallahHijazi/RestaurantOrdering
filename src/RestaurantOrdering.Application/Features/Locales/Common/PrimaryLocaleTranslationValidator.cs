@@ -23,6 +23,7 @@ internal static class PrimaryLocaleTranslationValidator
             .AnyAsync(
                 translation => translation.RestaurantId == restaurantId
                                && translation.LocaleCode == targetLocaleCode
+                               && translation.PublishedSourceVersion == context.Restaurants.Where(r => r.Id == restaurantId).Select(r => r.ContentVersion).FirstOrDefault()
                                && translation.Name != null
                                && translation.Name.Trim() != string.Empty,
                 cancellationToken);
@@ -33,6 +34,7 @@ internal static class PrimaryLocaleTranslationValidator
             .Where(category => !context.CategoryTranslations.Any(
                 translation => translation.CategoryId == category.Id
                                && translation.LocaleCode == targetLocaleCode
+                               && translation.PublishedSourceVersion == category.ContentVersion
                                && translation.Name != null
                                && translation.Name.Trim() != string.Empty))
             .CountAsync(cancellationToken);
@@ -43,6 +45,7 @@ internal static class PrimaryLocaleTranslationValidator
             .Where(item => !context.MenuItemTranslations.Any(
                 translation => translation.MenuItemId == item.Id
                                && translation.LocaleCode == targetLocaleCode
+                               && translation.PublishedSourceVersion == item.ContentVersion
                                && translation.Name != null
                                && translation.Name.Trim() != string.Empty))
             .CountAsync(cancellationToken);

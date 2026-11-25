@@ -8,6 +8,7 @@ internal static class TranslationReviewMappings
     public static TranslationReviewDto ToDto(TranslationReviewSnapshot snapshot) =>
         new()
         {
+            IsJobOnly = snapshot.IsJobOnly,
             TranslationId = snapshot.TranslationId,
             EntityType = snapshot.EntityType.ToString(),
             EntityId = snapshot.EntityId,
@@ -40,6 +41,6 @@ internal static class TranslationReviewMappings
         && !string.IsNullOrWhiteSpace(snapshot.DraftName);
 
     internal static bool CanRetry(TranslationReviewSnapshot snapshot) =>
-        snapshot.DraftStatus == TranslationStatus.Failed
+        (!snapshot.IsJobOnly && snapshot.DraftStatus == TranslationStatus.Failed)
         || snapshot.HasFailedJobForCurrentVersion;
 }

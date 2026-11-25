@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using MediatR;
 using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Application.Common.Security;
@@ -21,4 +22,4 @@ public sealed record CreateCatalogMenuItemCommand(
     MenuDiscount? Discount = null,
     SizeDiscountMode? SizeDiscountMode = null,
     MenuDiscount? UniformDiscount = null)
-    : IRequest<MenuItemDto>, IRestaurantDashboardScopedRequest;
+    : IRequest<MenuItemDto>, IRestaurantDashboardScopedRequest, ITranslationWriteRequest;

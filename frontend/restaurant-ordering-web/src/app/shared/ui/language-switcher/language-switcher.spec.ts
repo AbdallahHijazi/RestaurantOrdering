@@ -3,7 +3,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
 import { API_BASE_URL } from '../../../core/config/api-config';
 import { LocaleService } from '../../../core/localization/locale';
 import { LanguageSwitcher } from './language-switcher';
@@ -26,15 +25,23 @@ const LOCALE_SETTINGS = {
   canManageLocales: true,
 };
 
-function selectOption(select: HTMLSelectElement, code: string): void {
-  const option = Array.from(select.options).find((entry) => entry.value === code);
-  if (!option) {
-    throw new Error(`Option not found: ${code}`);
-  }
+function openMenu(fixture: ComponentFixture<LanguageSwitcher>) {
+  const root: HTMLElement = fixture.nativeElement;
+  const trigger = root.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  trigger.click();
+  fixture.detectChanges();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  return { trigger, menu: root.querySelector<HTMLElement>('[role="listbox"]')! };
+}
 
-  select.value = code;
-  select.selectedIndex = option.index;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+function chooseLanguage(fixture: ComponentFixture<LanguageSwitcher>, code: string) {
+  const { trigger, menu } = openMenu(fixture);
+  menu.querySelector<HTMLButtonElement>(`[data-testid="language-switcher-${code}"]`)!.click();
+  fixture.detectChanges();
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(menu.isConnected).toBe(false);
+  return trigger;
 }
 
 describe('LanguageSwitcher', () => {
@@ -84,53 +91,38 @@ describe('LanguageSwitcher', () => {
     httpMock.verify();
   });
 
-  it('binds select to contentLocale and shows selected language after choosing de', () => {
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-
-    selectOption(select, 'de');
-    fixture.detectChanges();
-
+  it('shows the chosen language on the trigger and marks it selected on reopening', () => {
+    const trigger = chooseLanguage(fixture, 'de');
     expect(localeService.contentLocale()).toBe('de');
-    expect(select.value).toBe('de');
+    expect(trigger.textContent).toContain('Deutsch');
+    const { menu } = openMenu(fixture);
+    expect(menu.querySelector('[aria-selected="true"]')?.getAttribute('data-testid')).toBe(
+      'language-switcher-de',
+    );
   });
 
   it('renders option labels with native name only (no RTL/LTR in option text)', () => {
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-
-    const deOption = Array.from(select.options).find((option) => option.value === 'de');
-    expect(deOption?.textContent?.trim()).toBe('Deutsch');
-    expect(deOption?.textContent).not.toContain('RTL');
-    expect(deOption?.textContent).not.toContain('LTR');
-    expect(deOption?.textContent).not.toContain('—');
+    const { menu } = openMenu(fixture);
+    const german = menu.querySelector('[data-testid="language-switcher-de"] .language-switcher__option-name');
+    expect(german?.textContent?.trim()).toBe('Deutsch');
   });
 
-  it('shows direction badge outside the select for the active locale', () => {
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-
-    selectOption(select, 'de');
+  it('dismisses the popup with Escape without changing the locale', () => {
+    const previous = localeService.contentLocale();
+    const { trigger, menu } = openMenu(fixture);
+    menu.querySelector('[role="option"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     fixture.detectChanges();
-
-    const badge = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-direction-de"]',
-    ) as HTMLElement;
-    expect(badge).toBeTruthy();
-    expect(badge.textContent?.trim()).toBe('LTR');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(menu.isConnected).toBe(false);
+    expect(localeService.contentLocale()).toBe(previous);
   });
 
   it('selecting de updates content locale without changing admin UI locale', () => {
     localeService.setLocale('en');
 
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-    selectOption(select, 'de');
-    fixture.detectChanges();
+    chooseLanguage(fixture, 'de');
 
     expect(localeService.contentLocale()).toBe('de');
     expect(localeService.locale()).toBe('en');
@@ -139,11 +131,7 @@ describe('LanguageSwitcher', () => {
   it('selecting ar updates both content locale and admin UI locale', () => {
     localeService.setLocale('en');
 
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-    selectOption(select, 'ar');
-    fixture.detectChanges();
+    chooseLanguage(fixture, 'ar');
 
     expect(localeService.contentLocale()).toBe('ar');
     expect(localeService.locale()).toBe('ar');
@@ -153,11 +141,7 @@ describe('LanguageSwitcher', () => {
     fixture.componentRef.setInput('syncQueryParam', true);
     fixture.detectChanges();
 
-    const select = fixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-    selectOption(select, 'de');
-    fixture.detectChanges();
+    chooseLanguage(fixture, 'de');
 
     expect(navigate).toHaveBeenCalledWith([], {
       relativeTo: expect.anything(),
@@ -191,12 +175,12 @@ describe('LanguageSwitcher', () => {
     req.flush('Server error', { status: 500, statusText: 'Server Error' });
     failedFixture.detectChanges();
 
-    const select = failedFixture.nativeElement.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement;
-    expect(select.options.length).toBe(2);
-    expect(select.options[0].value).toBe('ar');
-    expect(select.options[1].value).toBe('en');
+    const { menu } = openMenu(failedFixture);
+    const options = Array.from(menu.querySelectorAll('[role="option"]'));
+    expect(options.map((option) => option.getAttribute('data-testid'))).toEqual([
+      'language-switcher-ar',
+      'language-switcher-en',
+    ]);
 
     failedHttp.verify();
   });

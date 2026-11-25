@@ -2,6 +2,7 @@ namespace RestaurantOrdering.Application.Features.Translations.DTOs;
 
 public sealed class TranslationReviewDto
 {
+    public bool IsJobOnly { get; init; }
     public Guid TranslationId { get; init; }
     public string EntityType { get; init; } = string.Empty;
     public Guid EntityId { get; init; }

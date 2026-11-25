@@ -32,23 +32,20 @@ public sealed class TranslationJobWorkerExecutor : ITranslationJobWorkerExecutor
 
         using var scope = _serviceScopeFactory.CreateScope();
         var dateTimeService = scope.ServiceProvider.GetRequiredService<IDateTimeService>();
-        var claimService = scope.ServiceProvider.GetRequiredService<ITranslationJobClaimService>();
-
-        var claimedJobs = await claimService.ClaimReadyJobsAsync(
-            _options.Value.BatchSize,
-            dateTimeService.UtcNow,
-            cancellationToken);
 
         var processedCount = 0;
-
-        foreach (var claimedJob in claimedJobs)
+        for (var index = 0; index < _options.Value.BatchSize && !cancellationToken.IsCancellationRequested; index++)
         {
-            if (cancellationToken.IsCancellationRequested)
+            // Claim just before processing so no job waits behind the rest of the batch on its lease.
+            using var claimScope = _serviceScopeFactory.CreateScope();
+            var claims = claimScope.ServiceProvider.GetRequiredService<ITranslationJobClaimService>();
+            var claimedJobs = await claims.ClaimReadyJobsAsync(1, dateTimeService.UtcNow, cancellationToken);
+            if (claimedJobs.Count == 0)
             {
                 break;
             }
 
-            processedCount += await ProcessClaimedJobAsync(claimedJob, cancellationToken);
+            processedCount += await ProcessClaimedJobAsync(claimedJobs[0], cancellationToken);
         }
 
         return processedCount;
@@ -70,29 +67,29 @@ public sealed class TranslationJobWorkerExecutor : ITranslationJobWorkerExecutor
             var result = await processor.ProcessClaimedJobAsync(
                 claimedJob.JobId,
                 claimedJob.WorkerId,
-                cancellationToken);
+                cancellationToken,
+                claimedJob.ClaimedAt);
             await LogOutcomeAsync(context, result, cancellationToken);
             return result.Outcome == "StaleClaim" ? 0 : 1;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await claimService.ReleaseClaimAsync(
-                claimedJob.JobId,
-                claimedJob.WorkerId,
-                cancellationToken);
+            using var releaseScope = _serviceScopeFactory.CreateScope();
+            var claims = releaseScope.ServiceProvider.GetRequiredService<ITranslationJobClaimService>();
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await claims.ReleaseClaimAsync(claimedJob.JobId, claimedJob.WorkerId, cleanup.Token, claimedJob.ClaimedAt);
             throw;
         }
         catch (Exception exception)
         {
-            _logger.LogError(
-                exception,
-                "Translation job {JobId} failed unexpectedly.",
-                claimedJob.JobId);
+            _logger.LogError("Translation job {JobId} failed unexpectedly ({ExceptionType}).",
+                claimedJob.JobId, exception.GetType().Name);
 
-            await claimService.ReleaseClaimAsync(
-                claimedJob.JobId,
-                claimedJob.WorkerId,
-                cancellationToken);
+            // A failed SaveChanges can leave pending draft writes in the previous context.
+            using var failureScope = _serviceScopeFactory.CreateScope();
+            var claims = failureScope.ServiceProvider.GetRequiredService<ITranslationJobClaimService>();
+            var clock = failureScope.ServiceProvider.GetRequiredService<IDateTimeService>();
+            await claims.RecordFailureAsync(claimedJob, clock.UtcNow, cancellationToken);
             return 0;
         }
     }

@@ -698,6 +698,7 @@ export class RestaurantProfileSetupPage {
       return;
     }
 
+    let profileSaved = false;
     this.savingProfile.set(true);
     this.profileSavePhase.set(
       this.pendingLogoFile() ? 'uploading-logo' : this.pendingCoverFile() ? 'uploading-cover' : 'saving',
@@ -714,24 +715,14 @@ export class RestaurantProfileSetupPage {
         switchMap(({ uploadedLogo, uploadedCover }) => {
           this.profileSavePhase.set('saving');
           const payload = this.buildFormValue();
-          const defaultLocale = this.primaryLocaleCode();
-
           return this.profileApi
-            .updateProfileContent(
-              restaurantId,
-              this.profileApi.toProfileContentRequest(payload.profileContent),
-            )
+            .updateProfileContent(restaurantId, this.profileApi.toProfileUpdateRequest(payload))
             .pipe(
               catchError((error: unknown) =>
                 throwError(() => this.mapProfileContentSaveError(error)),
               ),
-              switchMap(() =>
-                this.profileApi.updateRestaurant(
-                  restaurantId,
-                  this.profileApi.toUpdateRestaurantRequest(payload, defaultLocale),
-                ),
-              ),
               switchMap((restaurant) => {
+              profileSaved = true;
               const logoLink$ = uploadedLogo
                 ? this.profileApi.setRestaurantLogo(restaurantId, uploadedLogo.id)
                 : of(restaurant);
@@ -789,7 +780,12 @@ export class RestaurantProfileSetupPage {
         error: (error: { type?: BrandingSaveError; detail?: string | null }) => {
           this.savingProfile.set(false);
           this.profileSavePhase.set('idle');
-          this.notifyProfile(this.brandingErrorMessage(error?.type, error?.detail), 'error');
+          if (profileSaved) {
+            this.catalogSlug.set(payload.slug);
+            this.notifyProfile(this.localeService.uiText('profilePartiallySaved'), 'warning');
+          } else {
+            this.notifyProfile(this.brandingErrorMessage(error?.type, error?.detail), 'error');
+          }
         },
       });
   }
@@ -1017,8 +1013,17 @@ export class RestaurantProfileSetupPage {
     settings: RestaurantSettingsApiDto,
     localeSettings: RestaurantLocaleSettings | null,
   ): void {
-    const defaultLocale = localeSettings?.defaultLocale?.trim().toLowerCase() ?? 'ar';
-    const resolved = resolvePrimaryProfileContent(defaultLocale, {
+    const defaultLocale = localeSettings?.defaultLocale?.trim().toLowerCase() ?? restaurant.primaryLocale ?? 'ar';
+    const resolved = restaurant.primaryLocale === defaultLocale
+      ? {
+          content: {
+            name: restaurant.primaryName ?? '',
+            description: restaurant.primaryDescription ?? '',
+            address: restaurant.primaryAddress ?? '',
+          },
+          missingPrimaryLocale: !restaurant.primaryName?.trim(),
+        }
+      : resolvePrimaryProfileContent(defaultLocale, {
       nameAr: restaurant.nameAr,
       nameEn: restaurant.nameEn,
       descriptionAr: restaurant.descriptionAr,

@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Exceptions;
 using FluentValidation;
 using FluentValidation.Results;
 using RestaurantOrdering.Application.Features.Translations.Common;
@@ -31,16 +32,23 @@ internal static class TranslationReviewValidation
         }
     }
 
-    public static void EnsureApprovable(ResolvedTranslation resolved)
+    public static void EnsureApprovable(
+        ResolvedTranslation resolved, DateTime? expectedUpdatedAt = null, int? expectedSourceVersion = null)
     {
         EnsureDraftExists(resolved);
         EnsureNotStale(resolved);
+        if ((expectedSourceVersion.HasValue && resolved.ContentVersion != expectedSourceVersion) ||
+            (expectedUpdatedAt.HasValue &&
+             resolved.ToSnapshot(hasFailedJobForCurrentVersion: false).UpdatedAt != expectedUpdatedAt))
+        {
+            throw new ConflictException("The selected draft changed. Reload it before approving.");
+        }
 
         if (resolved.Kind switch
             {
-                TranslationReviewKind.Restaurant => resolved.RestaurantTranslation!.DraftStatus,
-                TranslationReviewKind.Category => resolved.CategoryTranslation!.DraftStatus,
-                TranslationReviewKind.MenuItem => resolved.MenuItemTranslation!.DraftStatus,
+                TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus,
+                TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus,
+                TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus,
                 _ => null
             } != TranslationStatus.NeedsReview)
         {
@@ -69,11 +77,16 @@ internal static class TranslationReviewValidation
 
     public static void EnsureRetryAllowed(ResolvedTranslation resolved, bool hasFailedJob)
     {
+        if (resolved.Job?.Status == TranslationJobStatus.Failed)
+        {
+            return;
+        }
+
         var draftStatus = resolved.Kind switch
         {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation!.DraftStatus,
-            TranslationReviewKind.Category => resolved.CategoryTranslation!.DraftStatus,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation!.DraftStatus,
+            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus,
+            TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus,
+            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus,
             _ => null
         };
 
@@ -91,9 +104,9 @@ internal static class TranslationReviewValidation
     private static bool HasDraft(ResolvedTranslation resolved) =>
         resolved.Kind switch
         {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation!.DraftStatus is not null,
-            TranslationReviewKind.Category => resolved.CategoryTranslation!.DraftStatus is not null,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation!.DraftStatus is not null,
+            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus is not null,
+            TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus is not null,
+            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus is not null,
             _ => false
         };
 

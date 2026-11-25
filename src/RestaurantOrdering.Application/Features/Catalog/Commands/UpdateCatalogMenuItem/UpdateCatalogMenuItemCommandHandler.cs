@@ -88,7 +88,6 @@ public sealed class UpdateCatalogMenuItemCommandHandler
 
         menuItem.CategoryId = request.CategoryId;
         menuItem.ImageFileId = request.ImageFileId;
-        PrimaryLocaleLegacySync.ApplyMenuItem(menuItem, defaultLocale, name, description);
         var discount = request.Discount;
         if (discount is null && !menuItem.UsesSizes && request.UsesSizes != true &&
             menuItem.Discount is not null && request.DiscountPrice == MenuPricing.ForItem(menuItem).FinalPrice)

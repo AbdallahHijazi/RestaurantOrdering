@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using MediatR;
 using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.MenuItems.DTOs;
@@ -16,4 +17,4 @@ public sealed record CreateMenuItemCommand(
     decimal? DiscountPrice,
     int DisplayOrder,
     bool IsAvailable,
-    bool IsActive) : IRequest<MenuItemDto>, IRestaurantDashboardScopedRequest;
+    bool IsActive) : IRequest<MenuItemDto>, IRestaurantDashboardScopedRequest, ITranslationWriteRequest;

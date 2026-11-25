@@ -103,6 +103,7 @@ public sealed class BulkApproveTranslationsCommandHandler
         {
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 ToEntityType(resolved.Kind),
                 resolved.EntityId,
                 resolved.LocaleCode,

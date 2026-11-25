@@ -259,22 +259,22 @@ public sealed class GetPublicMenuBySlugQueryHandler
         {
             Id = restaurant.Id,
             Slug = restaurant.Slug,
-            NameAr = PublishedTranslationDualRead.ResolveRequired(
+            NameAr = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Name,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
-                restaurant.NameAr),
-            NameEn = PublishedTranslationDualRead.ResolveOptional(
+                restaurant.NameAr) ?? PublicLocaleResolver.MissingName,
+            NameEn = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Name,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.NameEn),
-            DescriptionAr = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionAr = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Description,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.DescriptionAr),
-            DescriptionEn = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionEn = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Description,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
@@ -285,12 +285,12 @@ public sealed class GetPublicMenuBySlugQueryHandler
             AccentColor = restaurant.AccentColor,
             PhoneNumber = restaurant.PhoneNumber,
             WhatsAppNumber = restaurant.WhatsAppNumber,
-            AddressAr = PublishedTranslationDualRead.ResolveOptional(
+            AddressAr = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Address,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.AddressAr),
-            AddressEn = PublishedTranslationDualRead.ResolveOptional(
+            AddressEn = PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Address,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,

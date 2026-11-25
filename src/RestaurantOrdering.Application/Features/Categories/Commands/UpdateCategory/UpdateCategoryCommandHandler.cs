@@ -1,4 +1,5 @@
 using MediatR;
+using RestaurantOrdering.Application.Common.Translation;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
@@ -14,15 +15,18 @@ public sealed class UpdateCategoryCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
 
     public UpdateCategoryCommandHandler(
         IApplicationDbContext context,
         IDateTimeService dateTimeService,
-        IPublishedTranslationWriter publishedTranslationWriter)
+        IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer)
     {
         _context = context;
         _dateTimeService = dateTimeService;
         _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
     }
 
     public async Task<CategoryDto> Handle(
@@ -43,34 +47,15 @@ public sealed class UpdateCategoryCommandHandler
             throw new NotFoundException("Category", request.CategoryId);
         }
 
-        var nameAr = request.NameAr.Trim();
-        var nameEn = request.NameEn?.Trim();
-        var descriptionAr = request.DescriptionAr?.Trim();
-        var descriptionEn = request.DescriptionEn?.Trim();
-        var contentVersionBefore = category.ContentVersion;
+        await TranslatableContentVersion.UpdateCategoryAsync(
+            _context, _publishedTranslationWriter, _translationJobEnqueuer, category,
+            new TranslationFields(request.NameAr.Trim(), request.DescriptionAr?.Trim()),
+            new TranslationFields(request.NameEn?.Trim() ?? string.Empty, request.DescriptionEn?.Trim()),
+            cancellationToken);
 
-        TranslatableContentVersion.BumpCategoryIfTranslatableContentChanged(
-            category,
-            nameAr,
-            nameEn,
-            descriptionAr,
-            descriptionEn);
-
-        category.NameAr = nameAr;
-        category.NameEn = nameEn;
-        category.DescriptionAr = descriptionAr;
-        category.DescriptionEn = descriptionEn;
         category.DisplayOrder = request.DisplayOrder;
         category.IsActive = request.IsActive;
         category.UpdatedAt = _dateTimeService.UtcNow;
-
-        if (category.ContentVersion > contentVersionBefore)
-        {
-            await _publishedTranslationWriter.UpsertCategoryPublishedTranslationsAsync(
-                category,
-                isManualEdit: true,
-                cancellationToken);
-        }
 
         await _context.SaveChangesAsync(cancellationToken);
 

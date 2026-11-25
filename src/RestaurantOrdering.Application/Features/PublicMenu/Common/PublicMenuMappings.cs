@@ -7,6 +7,18 @@ namespace RestaurantOrdering.Application.Features.PublicMenu.Common;
 
 public static class PublicMenuMappings
 {
+    internal static string? ResolveCompatibilityField(
+        string? published, int? publishedSourceVersion, int contentVersion, string? legacy)
+    {
+        var value = publishedSourceVersion switch
+        {
+            null => legacy,
+            var version when version == contentVersion => published,
+            _ => null
+        };
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     public static PublicMenuItemDto ToPublicMenuItemDto(
         this MenuItem menuItem,
         string? imageUrl = null,
@@ -28,22 +40,22 @@ public static class PublicMenuMappings
             CategoryId = menuItem.CategoryId,
             ImageFileId = menuItem.ImageFileId,
             ImageUrl = imageUrl,
-            NameAr = PublishedTranslationDualRead.ResolveRequired(
+            NameAr = ResolveCompatibilityField(
                 arTranslation?.Name,
                 arTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
-                menuItem.NameAr),
-            NameEn = PublishedTranslationDualRead.ResolveOptional(
+                menuItem.NameAr) ?? PublicLocaleResolver.MissingName,
+            NameEn = ResolveCompatibilityField(
                 enTranslation?.Name,
                 enTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.NameEn),
-            DescriptionAr = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionAr = ResolveCompatibilityField(
                 arTranslation?.Description,
                 arTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.DescriptionAr),
-            DescriptionEn = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionEn = ResolveCompatibilityField(
                 enTranslation?.Description,
                 enTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
@@ -79,22 +91,22 @@ public static class PublicMenuMappings
         return new PublicMenuCategoryDto
         {
             Id = category.Id,
-            NameAr = PublishedTranslationDualRead.ResolveRequired(
+            NameAr = ResolveCompatibilityField(
                 arTranslation?.Name,
                 arTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
-                category.NameAr),
-            NameEn = PublishedTranslationDualRead.ResolveOptional(
+                category.NameAr) ?? PublicLocaleResolver.MissingName,
+            NameEn = ResolveCompatibilityField(
                 enTranslation?.Name,
                 enTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
                 category.NameEn),
-            DescriptionAr = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionAr = ResolveCompatibilityField(
                 arTranslation?.Description,
                 arTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
                 category.DescriptionAr),
-            DescriptionEn = PublishedTranslationDualRead.ResolveOptional(
+            DescriptionEn = ResolveCompatibilityField(
                 enTranslation?.Description,
                 enTranslation?.PublishedSourceVersion,
                 category.ContentVersion,

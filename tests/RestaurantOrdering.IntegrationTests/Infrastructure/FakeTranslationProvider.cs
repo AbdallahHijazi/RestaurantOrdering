@@ -11,6 +11,8 @@ public sealed class FakeTranslationProvider : ITranslationProvider
 
     public string? FailureMessage { get; set; }
 
+    public Func<TranslationProviderRequest, CancellationToken, Task<TranslationProviderResult>>? TranslateOverride { get; set; }
+
     public int TranslateCallCount { get; private set; }
 
     public void Reset()
@@ -18,6 +20,7 @@ public sealed class FakeTranslationProvider : ITranslationProvider
         ShouldFail = false;
         FailureErrorCode = null;
         FailureMessage = null;
+        TranslateOverride = null;
         TranslateCallCount = 0;
     }
 
@@ -26,6 +29,7 @@ public sealed class FakeTranslationProvider : ITranslationProvider
         CancellationToken cancellationToken)
     {
         TranslateCallCount++;
+        if (TranslateOverride is not null) return TranslateOverride(request, cancellationToken);
 
         if (ShouldFail)
         {

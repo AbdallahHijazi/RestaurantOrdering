@@ -90,7 +90,9 @@ public sealed class RestaurantTranslationsController : ControllerBase
                 translationId,
                 request.Name,
                 request.Description,
-                request.Address),
+                request.Address,
+                request.ConfirmSourceVersion,
+                request.ExpectedUpdatedAt),
             cancellationToken);
 
         return Ok(result);
@@ -101,10 +103,12 @@ public sealed class RestaurantTranslationsController : ControllerBase
     public async Task<ActionResult<TranslationReviewDto>> ApproveTranslation(
         Guid restaurantId,
         Guid translationId,
+        [FromQuery] DateTime? expectedUpdatedAt,
+        [FromQuery] int? expectedSourceVersion,
         CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
-            new ApproveTranslationCommand(restaurantId, translationId),
+            new ApproveTranslationCommand(restaurantId, translationId, expectedUpdatedAt, expectedSourceVersion),
             cancellationToken);
 
         return Ok(result);

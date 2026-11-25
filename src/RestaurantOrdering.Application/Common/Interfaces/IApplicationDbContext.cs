@@ -24,5 +24,8 @@ public interface IApplicationDbContext
     DbSet<TranslationAuditLog> TranslationAuditLogs { get; }
     DbSet<RestaurantUserPermissionGrant> RestaurantUserPermissionGrants { get; }
 
+    Task<T> ExecuteTranslationWriteAsync<T>(Func<Task<T>> write, CancellationToken cancellationToken);
+    Task<bool> LockTranslationJobAsync(TranslationJob job, DateTime utcNow, CancellationToken cancellationToken);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddTransient(
             typeof(IPipelineBehavior<,>),
             typeof(RestaurantDashboardAccessBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TranslationWriteBehavior<,>));
         services.AddScoped<IRestaurantAuthorizationService, RestaurantAuthorizationService>();
         services.AddScoped<ICurrentRequestDashboardAccess, CurrentRequestDashboardAccess>();
         services.AddScoped<IPublishedTranslationWriter, PublishedTranslationWriter>();

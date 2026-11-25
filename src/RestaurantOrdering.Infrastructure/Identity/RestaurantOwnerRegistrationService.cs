@@ -1,3 +1,4 @@
+using RestaurantOrdering.Domain.Enums;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public sealed class RestaurantOwnerRegistrationService : IRestaurantOwnerRegistr
     private readonly ApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
     private readonly ILogger<RestaurantOwnerRegistrationService> _logger;
 
     public RestaurantOwnerRegistrationService(
@@ -31,12 +33,14 @@ public sealed class RestaurantOwnerRegistrationService : IRestaurantOwnerRegistr
         ApplicationDbContext context,
         IDateTimeService dateTimeService,
         IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer,
         ILogger<RestaurantOwnerRegistrationService> logger)
     {
         _userManager = userManager;
         _context = context;
         _dateTimeService = dateTimeService;
         _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
         _logger = logger;
     }
 
@@ -140,6 +144,12 @@ public sealed class RestaurantOwnerRegistrationService : IRestaurantOwnerRegistr
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
+            if (restaurant.NameEn is null)
+            {
+                await _translationJobEnqueuer.EnqueueForEntityAsync(restaurant.Id, TranslatableEntityType.Restaurant,
+                    restaurant.Id, restaurant.ContentVersion, cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
         }
         catch (DbUpdateException exception)
         {

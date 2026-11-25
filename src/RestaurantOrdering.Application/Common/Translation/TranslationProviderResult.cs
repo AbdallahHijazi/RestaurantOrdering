@@ -5,4 +5,6 @@ public sealed record TranslationProviderResult(
     TranslationFields? TranslatedFields,
     IReadOnlyList<string> FailedFieldKeys,
     string? ErrorCode,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    bool IsRetryable = true,
+    TimeSpan? RetryAfter = null);

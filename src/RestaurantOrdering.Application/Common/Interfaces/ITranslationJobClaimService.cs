@@ -10,5 +10,8 @@ public interface ITranslationJobClaimService
     Task ReleaseClaimAsync(
         Guid jobId,
         string? expectedWorkerId,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        DateTime? expectedClaimedAt = null);
+
+    Task RecordFailureAsync(TranslationJobClaimResult claim, DateTime utcNow, CancellationToken cancellationToken);
 }

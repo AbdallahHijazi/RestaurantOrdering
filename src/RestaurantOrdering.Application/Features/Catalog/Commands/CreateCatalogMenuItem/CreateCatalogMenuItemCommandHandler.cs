@@ -86,8 +86,6 @@ public sealed class CreateCatalogMenuItemCommandHandler
             CreatedAt = _dateTimeService.UtcNow
         };
 
-        PrimaryLocaleLegacySync.ApplyMenuItem(menuItem, defaultLocale, name, description);
-
         MenuItemSizeConfiguration.Apply(menuItem, request.UsesSizes, request.Sizes, request.IsAvailable && request.IsActive);
         MenuDiscountConfiguration.Apply(menuItem, request.Discount, request.SizeDiscountMode, request.UniformDiscount);
 

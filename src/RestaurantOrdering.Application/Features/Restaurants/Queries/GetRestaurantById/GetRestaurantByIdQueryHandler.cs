@@ -45,10 +45,18 @@ public sealed class GetRestaurantByIdQueryHandler
         translations.TryGetValue("ar", out var arTranslation);
         translations.TryGetValue("en", out var enTranslation);
 
+        var primaryLocale = await _context.RestaurantSettings
+            .Where(settings => settings.RestaurantId == restaurant.Id)
+            .Select(settings => settings.DefaultLocale)
+            .SingleOrDefaultAsync(cancellationToken) ?? "ar";
+        var (name, description, address) = await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
+            _context, restaurant, primaryLocale, cancellationToken);
+
         return restaurant.ToDto(
             logoUrl,
             coverImageUrl,
             arTranslation,
-            enTranslation);
+            enTranslation,
+            new PublicLocalizedContent(name ?? string.Empty, description, address, primaryLocale, FallbackApplied: false));
     }
 }

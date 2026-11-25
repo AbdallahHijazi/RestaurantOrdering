@@ -1,4 +1,5 @@
 using FluentValidation;
+using RestaurantOrdering.Application.Features.Restaurants.Common;
 
 namespace RestaurantOrdering.Application.Features.Catalog.Commands.UpdateRestaurantProfileContent;
 
@@ -19,5 +20,8 @@ public sealed class UpdateRestaurantProfileContentCommandValidator : AbstractVal
 
         RuleFor(x => x.Address)
             .MaximumLength(300);
+
+        RuleFor(x => x.Profile!).SetValidator(new RestaurantProfileDetailsValidator())
+            .When(x => x.Profile is not null);
     }
 }

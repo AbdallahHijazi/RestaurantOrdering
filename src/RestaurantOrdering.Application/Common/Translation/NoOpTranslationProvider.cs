@@ -12,5 +12,5 @@ public sealed class NoOpTranslationProvider : ITranslationProvider
             TranslatedFields: null,
             FailedFieldKeys: ["name", "description", "address"],
             ErrorCode: "PROVIDER_NOT_CONFIGURED",
-            ErrorMessage: "No external translation provider is configured."));
+            ErrorMessage: "No external translation provider is configured.", IsRetryable: false));
 }

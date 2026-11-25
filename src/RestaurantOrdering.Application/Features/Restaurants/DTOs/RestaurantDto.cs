@@ -7,6 +7,10 @@ public class RestaurantDto
     public Guid Id { get; init; }
     public Guid OwnerId { get; init; }
     public string Slug { get; init; } = string.Empty;
+    public string? PrimaryLocale { get; init; }
+    public string? PrimaryName { get; init; }
+    public string? PrimaryDescription { get; init; }
+    public string? PrimaryAddress { get; init; }
     public string NameAr { get; init; } = string.Empty;
     public string? NameEn { get; init; }
     public string? DescriptionAr { get; init; }

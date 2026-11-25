@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using MediatR;
 using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.Translations.DTOs;
@@ -9,5 +10,7 @@ public sealed record UpdateTranslationDraftCommand(
     Guid TranslationId,
     string Name,
     string? Description,
-    string? Address)
-    : IRequest<TranslationReviewDto>, IRestaurantDashboardScopedRequest;
+    string? Address,
+    int? ConfirmSourceVersion = null,
+    DateTime? ExpectedUpdatedAt = null)
+    : IRequest<TranslationReviewDto>, IRestaurantDashboardScopedRequest, ITranslationWriteRequest;

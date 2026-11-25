@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Interfaces;
-using RestaurantOrdering.Application.Common.Localization;
+using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Application.Features.Translations.Common;
 using RestaurantOrdering.Domain.Entities;
@@ -20,6 +20,13 @@ internal static class TranslationJobRetryHelper
             .AsNoTracking()
             .SingleAsync(item => item.RestaurantId == resolved.RestaurantId, cancellationToken);
 
+        if (settings.DefaultLocale == resolved.LocaleCode ||
+            await context.RestaurantSupportedLocales.AnyAsync(locale => locale.RestaurantId == resolved.RestaurantId &&
+                locale.LocaleCode == resolved.LocaleCode && !locale.IsEnabled, cancellationToken))
+        {
+            throw new ConflictException("The target language is no longer available for translation.");
+        }
+
         var entityType = resolved.Kind switch
         {
             TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
@@ -34,8 +41,8 @@ internal static class TranslationJobRetryHelper
             resolved.LocaleCode,
             resolved.ContentVersion);
 
-        var existingJob = await context.TranslationJobs
-            .FirstOrDefaultAsync(item => item.IdempotencyKey == idempotencyKey, cancellationToken);
+        var existingJob = resolved.Job ?? await context.TranslationJobs.FirstOrDefaultAsync(
+            item => item.RestaurantId == resolved.RestaurantId && item.IdempotencyKey == idempotencyKey, cancellationToken);
 
         if (existingJob is not null)
         {
@@ -44,6 +51,8 @@ internal static class TranslationJobRetryHelper
                 return;
             }
 
+            existingJob.SourceLocaleCode = settings.DefaultLocale;
+            TranslationJobLease.Clear(existingJob);
             existingJob.Status = TranslationJobStatus.Queued;
             existingJob.AttemptCount = 0;
             existingJob.NextAttemptAt = null;

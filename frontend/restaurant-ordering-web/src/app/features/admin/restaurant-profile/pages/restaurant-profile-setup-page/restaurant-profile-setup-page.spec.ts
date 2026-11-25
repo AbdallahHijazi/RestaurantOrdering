@@ -388,10 +388,11 @@ describe('RestaurantProfileSetupPage', () => {
       `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/catalog/profile-content`,
     );
     expect(profileContentReq.request.method).toBe('PUT');
-    expect(profileContentReq.request.body).toEqual({
+    expect(profileContentReq.request.body).toMatchObject({
       name: 'مطعم محدث',
       description: 'وصف عربي',
       address: 'الرياض',
+      profile: { slug: 'restaurant-a', phoneNumber: '+966500000000' },
     });
     expect(profileContentReq.request.body).not.toHaveProperty('nameAr');
     expect(profileContentReq.request.body).not.toHaveProperty('nameEn');
@@ -405,19 +406,7 @@ describe('RestaurantProfileSetupPage', () => {
     });
     fixture.detectChanges();
 
-    const restaurantReq = httpMock.expectOne(
-      `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}`,
-    );
-    expect(restaurantReq.request.method).toBe('PUT');
-    restaurantReq.flush({
-      id: RESTAURANT_ID,
-      ownerId: 'o',
-      slug: 'restaurant-a',
-      nameAr: 'مطعم محدث',
-      phoneNumber: '+966500000000',
-      isActive: true,
-    });
-    fixture.detectChanges();
+    httpMock.expectNone(req => req.method === 'PUT' && req.url.endsWith('/'+RESTAURANT_ID));
 
     const reloadRestaurantReq = httpMock.expectOne(
       `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}`,
@@ -708,15 +697,12 @@ describe('RestaurantProfileSetupPage', () => {
     fixture.detectChanges();
   }
 
-  function flushContentAndRestaurantPut(): { restaurantPutBody: Record<string, unknown> } {
-    httpMock
-      .expectOne(`${RESTAURANT_URL}/catalog/profile-content`)
-      .flush({ ...SAVED_RESTAURANT });
-    fixture.detectChanges();
-    const put = httpMock.expectOne((req) => req.url === RESTAURANT_URL && req.method === 'PUT');
-    const restaurantPutBody = put.request.body as Record<string, unknown>;
+  function flushProfilePut(): { restaurantPutBody: Record<string, unknown> } {
+    const put = httpMock.expectOne(`${RESTAURANT_URL}/catalog/profile-content`);
+    const restaurantPutBody = put.request.body.profile as Record<string, unknown>;
     put.flush({ ...SAVED_RESTAURANT });
     fixture.detectChanges();
+    httpMock.expectNone((req) => req.url === RESTAURANT_URL && req.method === 'PUT');
     return { restaurantPutBody };
   }
 
@@ -737,7 +723,7 @@ describe('RestaurantProfileSetupPage', () => {
     fixture.componentInstance.form.markAsDirty();
 
     clickSave('profile-save-identity');
-    const { restaurantPutBody } = flushContentAndRestaurantPut();
+    const { restaurantPutBody } = flushProfilePut();
 
     expect(restaurantPutBody).toMatchObject({
       countryCode: 'JO',
@@ -763,7 +749,7 @@ describe('RestaurantProfileSetupPage', () => {
 
     selectTab('contact');
     clickSave('profile-save-contact');
-    const { restaurantPutBody } = flushContentAndRestaurantPut();
+    const { restaurantPutBody } = flushProfilePut();
 
     expect(restaurantPutBody['email']).toBe('');
     expect(restaurantPutBody['city']).toBe('');
@@ -780,7 +766,7 @@ describe('RestaurantProfileSetupPage', () => {
     fixture.componentInstance.form.markAsDirty();
 
     clickSave('profile-save-localization');
-    flushContentAndRestaurantPut();
+    flushProfilePut();
 
     httpMock.expectOne((req) => req.url === SETTINGS_URL && req.method === 'GET').flush(SETTINGS_DTO);
     const put = httpMock.expectOne((req) => req.url === SETTINGS_URL && req.method === 'PUT');
@@ -804,7 +790,7 @@ describe('RestaurantProfileSetupPage', () => {
     selectTab('localization');
 
     clickSave('profile-save-localization');
-    flushContentAndRestaurantPut();
+    flushProfilePut();
 
     httpMock.expectOne((req) => req.url === SETTINGS_URL && req.method === 'GET').flush(SETTINGS_DTO);
     httpMock.expectNone((req) => req.url === SETTINGS_URL && req.method === 'PUT');
@@ -817,7 +803,7 @@ describe('RestaurantProfileSetupPage', () => {
     fixture.componentInstance.form.controls.timeZone.setValue('Mars/Olympus');
 
     clickSave('profile-save-localization');
-    flushContentAndRestaurantPut();
+    flushProfilePut();
 
     httpMock.expectOne((req) => req.url === SETTINGS_URL && req.method === 'GET').flush(SETTINGS_DTO);
     httpMock
@@ -825,9 +811,26 @@ describe('RestaurantProfileSetupPage', () => {
       .flush({ title: 'invalid' }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(fixture.componentInstance['profileSaveNotice']()).toContain('time zone could not be saved');
+    expect(fixture.componentInstance['profileSaveNotice']()).toContain('Profile content and contact details were saved');
     expect(fixture.componentInstance['profileSaveNotice']()).not.toContain(
       'Restaurant profile saved successfully',
+    );
+  });
+
+  it('shows a partial-save warning when linking media fails after the profile was saved', () => {
+    flushLoadedSettings();
+    fixture.componentInstance['pendingLogoFile'].set(new File(['png'], 'logo.png', { type: 'image/png' }));
+    clickSave('profile-save-identity');
+
+    httpMock.expectOne({ url: `${RESTAURANT_URL}/media`, method: 'POST' }).flush({ id: 'new-logo' });
+    flushProfilePut();
+    const link = httpMock.expectOne({ url: `${RESTAURANT_URL}/logo`, method: 'PUT' });
+    expect(link.request.body).toEqual({ mediaFileId: 'new-logo' });
+    link.flush({ title: 'Could not link logo' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance['profileSaveNotice']()).toContain(
+      'Profile content and contact details were saved',
     );
   });
 
@@ -835,7 +838,7 @@ describe('RestaurantProfileSetupPage', () => {
     flushLoadedSettings();
 
     clickSave('profile-save-identity');
-    flushContentAndRestaurantPut();
+    flushProfilePut();
 
     httpMock.expectNone((req) => req.url === SETTINGS_URL && req.method === 'PUT');
     flushReload();
@@ -1019,6 +1022,34 @@ describe('RestaurantProfileSetupPage primary-locale identity (7A.19.1)', () => {
     expect(fixture.componentInstance.form.controls.profileContent.controls.name.value).toBe(
       'Restaurant',
     );
+  });
+
+  it.each([
+    ['ar', 'مطعم مركزي'],
+    ['en', 'Canonical restaurant'],
+    ['de', 'Kanonisches Restaurant'],
+  ])('saves canonical %s content and contact details without a legacy request', (language, primaryName) => {
+    flushWithLocaleSettings({
+      ...PREVIEW_LOCALE_SETTINGS,
+      defaultLocale: language,
+    }, { primaryLocale: language, primaryName, primaryDescription: 'Description', primaryAddress: 'Address' });
+    const controls = fixture.componentInstance.form.controls;
+    expect(controls.profileContent.controls.name.value).toBe(primaryName);
+    controls.email.setValue('phase-one@example.test');
+    fixture.componentInstance.form.markAsDirty();
+    (fixture.nativeElement.querySelector('[data-testid="profile-save-identity"]') as HTMLButtonElement).click();
+    const put = httpMock.expectOne(
+      `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/catalog/profile-content`,
+    );
+    expect(put.request.body).toMatchObject({
+      name: primaryName,
+      profile: { email: 'phase-one@example.test' },
+    });
+    put.flush({ detail: 'Validation failed.' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+    httpMock.expectNone(req => req.method === 'PUT' && req.url.endsWith('/'+RESTAURANT_ID));
+    expect(fixture.componentInstance['profileSaveNotice']()).not.toContain('contact details were saved');
+    expect(fixture.componentInstance['profileSaveNotice']()).toBeTruthy();
   });
 
   it('does not fill fr primary content from nameAr and shows warning', () => {

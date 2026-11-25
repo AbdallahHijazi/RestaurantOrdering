@@ -112,53 +112,57 @@ public sealed class RestaurantProfileSettingsSecurityTests : IClassFixture<TestW
             .Should().Be(HttpStatusCode.NotFound);
     }
 
-    [Fact]
-    public async Task RestaurantProfile_ManagerCannotUpdate_Returns403()
+    [Theory]
+    [InlineData(TestDataSeeder.ManagerAEmail)]
+    [InlineData(TestDataSeeder.KitchenAEmail)]
+    public async Task RestaurantProfile_NonOwnerOnSameRestaurant_Returns404(string email)
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         using var client = CreateHttpsClient();
-        await AuthenticateAsync(client, TestDataSeeder.ManagerAEmail, TestDataSeeder.CorrectPassword);
+        await AuthenticateAsync(client, email, TestDataSeeder.CorrectPassword);
 
         (await client.GetAsync(
             $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}")).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
+            .Should().Be(HttpStatusCode.NotFound);
 
         (await client.PutAsJsonAsync(
             $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}",
             CreateRestaurantPayload())).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
+            .Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
-    public async Task RestaurantProfile_KitchenManagerCannotUpdate_Returns403()
+    public async Task RestaurantProfile_Anonymous_Returns401()
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         using var client = CreateHttpsClient();
-        await AuthenticateAsync(client, TestDataSeeder.KitchenAEmail, TestDataSeeder.CorrectPassword);
 
         (await client.GetAsync(
             $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}")).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
+            .Should().Be(HttpStatusCode.Unauthorized);
 
         (await client.PutAsJsonAsync(
             $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}",
             CreateRestaurantPayload())).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
+            .Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    [Fact]
-    public async Task RestaurantProfile_OwnerForAnotherRestaurant_Returns404()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestaurantProfile_OtherTenantOrMissingRestaurant_Returns404(bool existingRestaurant)
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         using var client = CreateHttpsClient();
         await AuthenticateAsync(client, TestDataSeeder.OwnerAEmail, TestDataSeeder.CorrectPassword);
+        var restaurantId = existingRestaurant ? TestDataSeeder.RestaurantBId : Guid.NewGuid();
 
         (await client.GetAsync(
-            $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantBId}")).StatusCode
+            $"/api/v1/admin/restaurants/{restaurantId}")).StatusCode
             .Should().Be(HttpStatusCode.NotFound);
 
         (await client.PutAsJsonAsync(
-            $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantBId}",
+            $"/api/v1/admin/restaurants/{restaurantId}",
             CreateRestaurantPayload(slug: "restaurant-b"))).StatusCode
             .Should().Be(HttpStatusCode.NotFound);
     }

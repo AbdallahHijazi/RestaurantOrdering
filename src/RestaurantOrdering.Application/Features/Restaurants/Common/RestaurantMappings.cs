@@ -1,4 +1,5 @@
 using RestaurantOrdering.Application.Common.Localization;
+using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Application.Features.Restaurants.DTOs;
 using RestaurantOrdering.Domain.Entities;
 
@@ -11,10 +12,15 @@ public static class RestaurantMappings
         string? logoUrl = null,
         string? coverImageUrl = null,
         RestaurantTranslation? arTranslation = null,
-        RestaurantTranslation? enTranslation = null) => new()
+        RestaurantTranslation? enTranslation = null,
+        PublicLocalizedContent? primaryContent = null) => new()
     {
         Id = restaurant.Id,
         OwnerId = restaurant.OwnerId,
+        PrimaryLocale = primaryContent?.ResolvedLocale,
+        PrimaryName = primaryContent?.Name,
+        PrimaryDescription = primaryContent?.Description,
+        PrimaryAddress = primaryContent?.Address,
         Slug = restaurant.Slug,
         NameAr = PublishedTranslationDualRead.ResolveRequired(
             arTranslation?.Name, arTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.NameAr),

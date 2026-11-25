@@ -27,6 +27,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
     private readonly int _workerPollingIntervalSeconds;
     private readonly bool _useFakeTranslationProvider;
     private readonly HttpMessageHandler? _azureHttpHandler;
+    private readonly string? _sqlServerConnection;
     private readonly Action<Dictionary<string, string?>>? _configureConfiguration;
 
     public string UploadsRootPath => _uploadsRootPath;
@@ -44,7 +45,8 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
         int workerPollingIntervalSeconds = 10,
         bool useFakeTranslationProvider = true,
         HttpMessageHandler? azureHttpHandler = null,
-        Action<Dictionary<string, string?>>? configureConfiguration = null)
+        Action<Dictionary<string, string?>>? configureConfiguration = null,
+        string? sqlServerConnection = null)
     {
         _useStrictRateLimits = useStrictRateLimits;
         _workerEnabled = workerEnabled;
@@ -53,11 +55,29 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
         _useFakeTranslationProvider = useFakeTranslationProvider;
         _azureHttpHandler = azureHttpHandler;
         _configureConfiguration = configureConfiguration;
+        _sqlServerConnection = sqlServerConnection;
         _jwtIssuer = "RestaurantOrdering.Tests";
         _jwtAudience = "RestaurantOrdering.Tests.Client";
         _jwtSigningKey = jwtSigningKey ?? "test-signing-key-at-least-32-characters-long!";
         _jwtAccessTokenLifetimeMinutes = "60";
         _uploadsRootPath = Path.Combine(Path.GetTempPath(), $"restaurant-ordering-test-uploads-{Guid.NewGuid():N}");
+    }
+
+    public static TestWebApplicationFactory CreateTranslationVerification()
+    {
+        var connection = Environment.GetEnvironmentVariable("RESTAURANT_TRANSLATION_TEST_SQLSERVER");
+        if (!string.IsNullOrWhiteSpace(connection))
+        {
+            var database = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection);
+            if (database.DataSource != "lpc:localhost" ||
+                !database.InitialCatalog.StartsWith("RestaurantOrdering_TranslationPhase1_Verification_", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Use a dedicated local SQL Server translation verification database.");
+            }
+        }
+
+        return new TestWebApplicationFactory(jwtSigningKey: null, useStrictRateLimits: false,
+            workerEnabled: false, sqlServerConnection: connection);
     }
 
     public static TestWebApplicationFactory CreateWithSigningKey(string jwtSigningKey) =>
@@ -138,10 +158,17 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
 
             services.AddDbContext<ApplicationDbContext>(options =>
-                options
-                    .UseInMemoryDatabase(_databaseName)
-                    .ConfigureWarnings(warnings =>
-                        warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            {
+                if (!string.IsNullOrWhiteSpace(_sqlServerConnection))
+                {
+                    options.UseSqlServer(_sqlServerConnection);
+                }
+                else
+                {
+                    options.UseInMemoryDatabase(_databaseName).ConfigureWarnings(warnings =>
+                        warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                }
+            });
 
             if (_azureHttpHandler is not null)
             {

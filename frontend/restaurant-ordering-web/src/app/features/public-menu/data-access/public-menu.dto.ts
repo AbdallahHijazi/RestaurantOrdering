@@ -127,6 +127,10 @@ export interface UpdateRestaurantSettingsApiRequest {
 }
 
 export interface RestaurantApiDto {
+  primaryLocale?: string | null;
+  primaryName?: string | null;
+  primaryDescription?: string | null;
+  primaryAddress?: string | null;
   id: string;
   ownerId: string;
   slug: string;

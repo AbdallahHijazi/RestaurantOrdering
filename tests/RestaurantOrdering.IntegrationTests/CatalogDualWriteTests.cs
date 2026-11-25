@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -142,7 +143,7 @@ public sealed class CatalogDualWriteTests : IClassFixture<TestWebApplicationFact
     }
 
     [Fact]
-    public async Task UpdateMenuItem_DescriptionEn_BumpsContentVersionAndUpdatesEnglishTranslation()
+    public async Task UpdateMenuItem_DescriptionEn_UpdatesEnglishWithoutChangingPrimaryVersion()
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         using var client = CreateHttpsClient();
@@ -162,13 +163,13 @@ public sealed class CatalogDualWriteTests : IClassFixture<TestWebApplicationFact
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var menuItem = await context.MenuItems.AsNoTracking().SingleAsync(item => item.Id == created.Id);
-        menuItem.ContentVersion.Should().Be(2);
+        menuItem.ContentVersion.Should().Be(1);
 
         var enTranslation = await context.MenuItemTranslations
             .AsNoTracking()
             .SingleAsync(item => item.MenuItemId == created.Id && item.LocaleCode == "en");
         enTranslation.Description.Should().Be("Updated English description");
-        enTranslation.PublishedSourceVersion.Should().Be(2);
+        enTranslation.PublishedSourceVersion.Should().Be(1);
     }
 
     [Fact]
@@ -472,7 +473,8 @@ public sealed class CatalogDualWriteTests : IClassFixture<TestWebApplicationFact
         var dateTimeService = scope.ServiceProvider.GetRequiredService<IDateTimeService>();
         var innerWriter = scope.ServiceProvider.GetRequiredService<IPublishedTranslationWriter>();
         var failingWriter = new FailingCategoryTranslationWriter(innerWriter);
-        var handler = new CreateCategoryCommandHandler(context, dateTimeService, failingWriter);
+        var handler = new CreateCategoryCommandHandler(context, dateTimeService, failingWriter,
+            new TranslationJobEnqueuer(context, dateTimeService));
 
         var countBefore = await CountCategoriesAsync();
 

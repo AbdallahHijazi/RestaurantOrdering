@@ -50,7 +50,16 @@ public sealed class UpdateTranslationDraftCommandHandler
                 cancellationToken);
 
             TranslationReviewValidation.EnsureDraftExists(resolved);
-            TranslationReviewValidation.EnsureNotStale(resolved);
+            var snapshot = resolved.ToSnapshot(hasFailedJobForCurrentVersion: false);
+            if ((request.ExpectedUpdatedAt.HasValue && request.ExpectedUpdatedAt != snapshot.UpdatedAt) ||
+                (request.ConfirmSourceVersion.HasValue && request.ConfirmSourceVersion != resolved.ContentVersion))
+            {
+                throw new ConflictException("Translation or source changed. Reload before saving your draft.");
+            }
+            if (request.ConfirmSourceVersion is null || snapshot.DraftSource != TranslationSource.Manual)
+            {
+                TranslationReviewValidation.EnsureNotStale(resolved);
+            }
 
             TranslationReviewMutations.ApplyManualDraftEdit(
                 resolved,
@@ -71,6 +80,7 @@ public sealed class UpdateTranslationDraftCommandHandler
 
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
+                resolved.RestaurantId,
                 ToEntityType(resolved.Kind),
                 resolved.EntityId,
                 resolved.LocaleCode,

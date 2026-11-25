@@ -143,7 +143,8 @@ public sealed class AdminCatalogController : ControllerBase
             restaurantId,
             request.Name,
             request.Description,
-            request.Address);
+            request.Address,
+            request.Profile);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);

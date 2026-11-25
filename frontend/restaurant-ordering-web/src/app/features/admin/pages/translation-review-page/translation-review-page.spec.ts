@@ -218,6 +218,24 @@ describe('TranslationReviewPage', () => {
     expect((query('translation-review-draft-name') as HTMLInputElement | null)?.value).toBe('Burger FR');
   });
 
+  it('shows a first failure without a draft and permits retry only', () => {
+    const failed = createItem({ translationId: 'first-failure', isJobOnly: true, draftStatus: 'Failed',
+      draftName: null, draftSource: null, canApprove: false, canRetry: true });
+    fixture.detectChanges();
+    flushInitialLoad([failed]);
+    (query('translation-review-edit-first-failure') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const url = `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/translations/first-failure`;
+    httpMock.expectOne(url).flush(failed);
+    fixture.detectChanges();
+    expect(query('translation-review-save-draft')).toBeNull();
+    expect(query('translation-review-approve')).toBeNull();
+    (query('translation-review-retry') as HTMLButtonElement).click();
+    httpMock.expectOne(url + '/retry').flush({ ...failed, draftStatus: 'Pending', canRetry: false });
+    fixture.detectChanges();
+    expect(query('translation-review-retry')).toBeNull();
+  });
+
   it('save draft sends correct payload and refreshes row', () => {
     fixture.detectChanges();
     flushInitialLoad([createItem({ translationId: 'save-row' })]);
@@ -243,6 +261,7 @@ describe('TranslationReviewPage', () => {
     expect(saveReq.request.body).toEqual({
       name: 'Updated name',
       description: 'Tasty',
+      expectedUpdatedAt: '2026-06-13T10:00:00.000Z',
     });
     saveReq.flush(createItem({ translationId: 'save-row', draftName: 'Updated name' }));
     fixture.detectChanges();
@@ -274,9 +293,10 @@ describe('TranslationReviewPage', () => {
     fixture.detectChanges();
 
     const approveReq = httpMock.expectOne(
-      `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/translations/ok-row/approve`,
+      req => req.url === `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/translations/ok-row/approve`,
     );
     expect(approveReq.request.method).toBe('POST');
+    expect(approveReq.request.params.get('expectedSourceVersion')).toBe('1');
     approveReq.flush(createItem({ translationId: 'ok-row', draftStatus: null }));
     fixture.detectChanges();
 
@@ -383,7 +403,7 @@ describe('TranslationReviewPage', () => {
     fixture.detectChanges();
 
     httpMock
-      .expectOne(`${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/translations/forbidden-row/approve`)
+      .expectOne(req => req.url === `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/translations/forbidden-row/approve`)
       .flush({ detail: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     fixture.detectChanges();
 

@@ -59,25 +59,44 @@ public sealed class TranslationJobClaimService : ITranslationJobClaimService
     public async Task ReleaseClaimAsync(
         Guid jobId,
         string? expectedWorkerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTime? expectedClaimedAt = null)
     {
-        var job = await _context.TranslationJobs
-            .SingleOrDefaultAsync(item => item.Id == jobId, cancellationToken);
-
-        if (job is null || job.Status != TranslationJobStatus.Running)
+        await _context.ExecuteTranslationWriteAsync(async () =>
         {
-            return;
-        }
+            var job = await _context.TranslationJobs.FindAsync([jobId], cancellationToken);
+            if (job is null || job.Status != TranslationJobStatus.Running ||
+                (expectedWorkerId is not null && job.WorkerId != expectedWorkerId) ||
+                (expectedClaimedAt.HasValue && job.ClaimedAt != expectedClaimedAt) ||
+                !await _context.LockTranslationJobAsync(job, job.ClaimedAt ?? DateTime.MinValue, cancellationToken))
+            {
+                return false;
+            }
 
-        if (expectedWorkerId is not null
-            && !string.Equals(job.WorkerId, expectedWorkerId, StringComparison.Ordinal))
+            job.Status = TranslationJobStatus.Queued;
+            TranslationJobLease.Clear(job);
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+    }
+
+    public async Task RecordFailureAsync(
+        TranslationJobClaimResult claim, DateTime utcNow, CancellationToken cancellationToken)
+    {
+        await _context.ExecuteTranslationWriteAsync(async () =>
         {
-            return;
-        }
+            var job = await _context.TranslationJobs.FindAsync([claim.JobId], cancellationToken);
+            if (job is null || job.ClaimedAt != claim.ClaimedAt ||
+                !TranslationJobLease.IsActiveClaim(job, claim.WorkerId, utcNow) ||
+                !await _context.LockTranslationJobAsync(job, utcNow, cancellationToken))
+            {
+                return false;
+            }
 
-        job.Status = TranslationJobStatus.Queued;
-        TranslationJobLease.Clear(job);
-        await _context.SaveChangesAsync(cancellationToken);
+            TranslationJobFailure.Apply(job, utcNow, "Translation processing could not be completed. Retry after checking the worker.");
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
     }
 
     private async Task<TranslationJobClaimResult?> TryClaimNextReadyJobAsync(
@@ -121,7 +140,7 @@ public sealed class TranslationJobClaimService : ITranslationJobClaimService
 
                 if (queuedRowsUpdated > 0)
                 {
-                    return new TranslationJobClaimResult(candidateJobId, workerId);
+                    return new TranslationJobClaimResult(candidateJobId, workerId, utcNow);
                 }
 
                 var reclaimedRowsUpdated = await _context.TranslationJobs
@@ -139,7 +158,7 @@ public sealed class TranslationJobClaimService : ITranslationJobClaimService
 
                 if (reclaimedRowsUpdated > 0)
                 {
-                    return new TranslationJobClaimResult(candidateJobId, workerId);
+                    return new TranslationJobClaimResult(candidateJobId, workerId, utcNow);
                 }
 
                 continue;
@@ -190,7 +209,7 @@ public sealed class TranslationJobClaimService : ITranslationJobClaimService
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
-            return new TranslationJobClaimResult(job.Id, workerId);
+            return new TranslationJobClaimResult(job.Id, workerId, utcNow);
         }
         catch (DbUpdateConcurrencyException)
         {

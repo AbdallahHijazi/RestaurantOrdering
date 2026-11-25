@@ -1,3 +1,7 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using RestaurantOrdering.Application.Common.Exceptions;
+using RestaurantOrdering.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +37,53 @@ public class ApplicationDbContext
     public DbSet<TranslationJob> TranslationJobs => Set<TranslationJob>();
     public DbSet<TranslationAuditLog> TranslationAuditLogs => Set<TranslationAuditLog>();
     public DbSet<RestaurantUserPermissionGrant> RestaurantUserPermissionGrants => Set<RestaurantUserPermissionGrant>();
+
+    public async Task<T> ExecuteTranslationWriteAsync<T>(Func<Task<T>> write, CancellationToken cancellationToken)
+    {
+        if (!Database.IsRelational() || Database.CurrentTransaction is not null)
+        {
+            return await write();
+        }
+
+        try
+        {
+            await using var transaction = await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var result = await write();
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch (Exception exception) when (exception is DbUpdateConcurrencyException ||
+            exception is SqlException { Number: 1205 } ||
+            exception.InnerException is SqlException { Number: 1205 })
+        {
+            throw new ConflictException("Translation content changed concurrently. Reload and try again.");
+        }
+    }
+
+    public async Task<bool> LockTranslationJobAsync(
+        TranslationJob job, DateTime utcNow, CancellationToken cancellationToken)
+    {
+        var eligible = TranslationJobs.Where(current => current.Id == job.Id && current.Status == job.Status &&
+            (job.WorkerId == null
+                ? current.WorkerId == null
+                : current.WorkerId == job.WorkerId && current.ClaimedAt == job.ClaimedAt &&
+                  current.LeaseExpiresAt == job.LeaseExpiresAt && current.LeaseExpiresAt > utcNow));
+
+        if (!Database.IsRelational())
+        {
+            return await eligible.AnyAsync(cancellationToken);
+        }
+
+        if (job.WorkerId is not null && Database.IsSqlServer())
+        {
+            eligible = eligible.Where(current => current.LeaseExpiresAt > DateTime.UtcNow);
+        }
+
+        // This guarded write keeps the job row locked until draft and job changes commit together.
+        return (await eligible.ExecuteUpdateAsync(
+            update => update.SetProperty(current => current.Status, current => current.Status),
+            cancellationToken)) == 1;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

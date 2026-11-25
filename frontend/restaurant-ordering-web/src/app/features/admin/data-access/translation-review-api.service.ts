@@ -65,10 +65,15 @@ export class TranslationReviewApiService {
   approveTranslation(
     restaurantId: string,
     translationId: string,
+    guard?: { updatedAt: string | null; currentContentVersion: number },
   ): Observable<TranslationReviewApiDto> {
     return this.http.post<TranslationReviewApiDto>(
       `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/translations/${translationId}/approve`,
       {},
+      guard ? { params: {
+        expectedSourceVersion: guard.currentContentVersion,
+        ...(guard.updatedAt ? { expectedUpdatedAt: guard.updatedAt } : {}),
+      } } : undefined,
     );
   }
 

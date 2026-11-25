@@ -1,3 +1,4 @@
+using RestaurantOrdering.Application.Common.Translation;
 using MediatR;
 using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.Restaurants.DTOs;
@@ -23,4 +24,4 @@ public sealed record UpdateRestaurantCommand(
     string? CountryCode = null,
     string? PhoneCountryCode = null,
     string? Email = null,
-    string? City = null) : IRequest<RestaurantDto>, IRestaurantScopedRequest;
+    string? City = null) : IRequest<RestaurantDto>, IRestaurantScopedRequest, ITranslationWriteRequest;

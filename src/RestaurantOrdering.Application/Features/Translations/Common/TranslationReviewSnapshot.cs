@@ -4,6 +4,7 @@ namespace RestaurantOrdering.Application.Features.Translations.Common;
 
 internal sealed class TranslationReviewSnapshot
 {
+    public bool IsJobOnly { get; init; }
     public Guid TranslationId { get; init; }
     public TranslatableEntityType EntityType { get; init; }
     public Guid EntityId { get; init; }

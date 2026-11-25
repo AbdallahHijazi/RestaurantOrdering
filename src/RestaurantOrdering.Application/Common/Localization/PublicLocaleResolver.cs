@@ -4,6 +4,8 @@ namespace RestaurantOrdering.Application.Common.Localization;
 
 public sealed class PublicLocaleResolver : IPublicLocaleResolver
 {
+    internal const string MissingName = "—";
+
     public PublicMenuLocaleResolution ResolveMenuLocale(
         string? requestedLang,
         string defaultLocale,
@@ -221,14 +223,20 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
 
         foreach (var locale in BuildLocaleFallbackOrder(preferredLocale, defaultLocale, supportedLocales, localeDefinitions))
         {
-            var legacyValue = TryResolveLegacyName(locale, defaultLocale, legacyNameAr, legacyNameEn);
+            if (translationsByLocale.TryGetValue(locale, out var publication) &&
+                publication.PublishedSourceVersion is not null)
+            {
+                continue;
+            }
+
+            var legacyValue = ResolveLegacyField(locale, legacyNameAr, legacyNameEn);
             if (!string.IsNullOrWhiteSpace(legacyValue))
             {
                 return new ResolvedFieldResult(legacyValue, locale, locale != preferredLocale);
             }
         }
 
-        return new ResolvedFieldResult(legacyNameAr, "ar", true);
+        return new ResolvedFieldResult(MissingName, preferredLocale, true);
     }
 
     private static ResolvedOptionalFieldResult ResolveOptionalField(
@@ -252,7 +260,13 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
 
         foreach (var locale in BuildLocaleFallbackOrder(preferredLocale, defaultLocale, supportedLocales, localeDefinitions))
         {
-            var legacyValue = TryResolveLegacyOptional(locale, defaultLocale, legacyPrimary, legacySecondary);
+            if (translationsByLocale.TryGetValue(locale, out var publication) &&
+                publication.PublishedSourceVersion is not null)
+            {
+                continue;
+            }
+
+            var legacyValue = ResolveLegacyField(locale, legacyPrimary, legacySecondary);
             if (!string.IsNullOrWhiteSpace(legacyValue))
             {
                 return new ResolvedOptionalFieldResult(legacyValue, locale, locale != preferredLocale);
@@ -260,9 +274,9 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
         }
 
         return new ResolvedOptionalFieldResult(
-            PublishedTranslationDualRead.ResolveOptional(legacyPrimary, legacySecondary),
-            "ar",
-            true);
+            null,
+            preferredLocale,
+            false);
     }
 
     private static IReadOnlyList<string> BuildLocaleFallbackOrder(
@@ -280,7 +294,10 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
         var ordered = new List<string>();
         AddLocale(ordered, preferredLocale);
         AddLocale(ordered, NormalizeLocaleCode(defaultLocale) ?? "ar");
-        AddLocale(ordered, "en");
+        if (enabledLocales.Contains("en", StringComparer.Ordinal))
+        {
+            AddLocale(ordered, "en");
+        }
 
         foreach (var locale in enabledLocales)
         {
@@ -315,31 +332,11 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
         return true;
     }
 
-    private static string? TryResolveLegacyName(
-        string locale,
-        string defaultLocale,
-        string legacyNameAr,
-        string? legacyNameEn) =>
+    private static string? ResolveLegacyField(string locale, string? arabic, string? english) =>
         locale switch
         {
-            "ar" => legacyNameAr,
-            "en" => PublishedTranslationDualRead.ResolveOptional(legacyNameEn, legacyNameAr),
-            _ when locale == defaultLocale && defaultLocale is "ar" or "en" =>
-                TryResolveLegacyName(defaultLocale, defaultLocale, legacyNameAr, legacyNameEn),
-            _ => null
-        };
-
-    private static string? TryResolveLegacyOptional(
-        string locale,
-        string defaultLocale,
-        string? legacyPrimary,
-        string? legacySecondary) =>
-        locale switch
-        {
-            "ar" => PublishedTranslationDualRead.ResolveOptional(legacyPrimary, legacySecondary),
-            "en" => PublishedTranslationDualRead.ResolveOptional(legacySecondary, legacyPrimary),
-            _ when locale == defaultLocale && defaultLocale is "ar" or "en" =>
-                TryResolveLegacyOptional(defaultLocale, defaultLocale, legacyPrimary, legacySecondary),
+            "ar" => arabic,
+            "en" => english,
             _ => null
         };
 

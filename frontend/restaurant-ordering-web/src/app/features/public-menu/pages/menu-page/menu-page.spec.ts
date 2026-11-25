@@ -296,14 +296,14 @@ describe('MenuPage', () => {
     expect(root.textContent).toContain('سلطة الأعشاب الموسمية');
     expect(document.documentElement.dir).toBe('rtl');
 
-    const select = root.querySelector(
-      '[data-testid="language-switcher-select"]',
-    ) as HTMLSelectElement | null;
-    expect(select).toBeTruthy();
+    const chooseLanguage = (code: 'ar' | 'en') => {
+      const trigger = root.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+      trigger.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>(`[data-testid="language-switcher-${code}"]`)!.click();
+    };
 
-    select!.value = 'en';
-    select!.selectedIndex = Array.from(select!.options).findIndex((option) => option.value === 'en');
-    select!.dispatchEvent(new Event('change', { bubbles: true }));
+    chooseLanguage('en');
     await settle(fixture);
 
     expect(document.documentElement.lang).toBe('en');
@@ -314,9 +314,7 @@ describe('MenuPage', () => {
     expect(root.textContent).toContain('Starters');
     expect(root.textContent).toContain('Seasonal Herb Salad');
 
-    select!.value = 'ar';
-    select!.selectedIndex = Array.from(select!.options).findIndex((option) => option.value === 'ar');
-    select!.dispatchEvent(new Event('change', { bubbles: true }));
+    chooseLanguage('ar');
     await settle(fixture);
 
     expect(document.documentElement.lang).toBe('ar');
