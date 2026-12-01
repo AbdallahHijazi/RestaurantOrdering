@@ -1,0 +1,24 @@
+@mixin dark {
+  color-scheme: dark;
+  --platform-background: #151b25;
+  --platform-surface: #202a39;
+  --platform-text: #f1f4fa;
+  --platform-border: #687a92;
+  --platform-accent: #9ac5ff;
+}
+
+:root {
+  color-scheme: light;
+  --platform-background: #f4f7fb;
+  --platform-surface: #fff;
+  --platform-text: #17243a;
+  --platform-border: #8493a8;
+  --platform-accent: #1c52a3;
+  --platform-radius: .5rem;
+}
+
+:root[data-theme='dark'] { @include dark; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { @include dark; }
+}

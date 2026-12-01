@@ -1,0 +1,16 @@
+export const platformFeatures = [
+  { path: 'dashboard', en: 'Dashboard', ar: 'لوحة المعلومات' },
+  { path: 'restaurants', en: 'Restaurants', ar: 'المطاعم' },
+  { path: 'customers', en: 'Customers', ar: 'العملاء' },
+  { path: 'plans', en: 'Plans', ar: 'الباقات' },
+  { path: 'subscriptions', en: 'Subscriptions', ar: 'الاشتراكات' },
+  { path: 'payments', en: 'Payments', ar: 'المدفوعات' },
+  { path: 'invoices', en: 'Invoices', ar: 'الفواتير' },
+  { path: 'domains', en: 'Domains', ar: 'النطاقات' },
+  { path: 'support', en: 'Support', ar: 'الدعم' },
+  { path: 'notifications', en: 'Notifications', ar: 'الإشعارات' },
+  { path: 'team-roles', en: 'Team & Roles', ar: 'الفريق والصلاحيات' },
+  { path: 'system-health', en: 'System Health', ar: 'صحة النظام' },
+  { path: 'audit-logs', en: 'Audit Logs', ar: 'سجل التدقيق' },
+  { path: 'settings', en: 'Settings', ar: 'الإعدادات' },
+] as const;

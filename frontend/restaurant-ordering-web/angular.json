@@ -73,6 +73,43 @@
           "builder": "@angular/build:unit-test"
         }
       }
+    },
+    "platform-admin": {
+      "projectType": "application",
+      "root": "projects/platform-admin",
+      "sourceRoot": "projects/platform-admin/src",
+      "prefix": "platform",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/platform-admin",
+            "index": "projects/platform-admin/src/index.html",
+            "browser": "projects/platform-admin/src/main.ts",
+            "tsConfig": "projects/platform-admin/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "styles": ["projects/platform-admin/src/styles.scss"]
+          },
+          "configurations": {
+            "production": { "outputHashing": "all" },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "port": 4300 },
+          "configurations": {
+            "production": { "buildTarget": "platform-admin:build:production" },
+            "development": { "buildTarget": "platform-admin:build:development" }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
     }
   }
 }
