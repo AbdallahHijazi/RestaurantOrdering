@@ -361,3 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local editor preferences
+/.vscode/settings.json
+
+# Generated artifacts from local QA runs
+/qa-audit/scripts/.profiles/
+/qa-audit/.tmp/
+/qa-audit/test-results/
+/qa-audit/test-matrix/all-results-latest.json
