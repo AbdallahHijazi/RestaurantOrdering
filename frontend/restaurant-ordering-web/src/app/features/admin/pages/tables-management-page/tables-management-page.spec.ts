@@ -294,35 +294,27 @@ describe('TablesManagementPage', () => {
     printSpy.mockRestore();
   });
 
-  it('updates summary count when filters change', () => {
+  it('updates the visible table cards when filters change', () => {
+    const vipId = '22222222-2222-2222-2222-222222222202';
     flushList([
       sampleTable,
       {
         ...sampleTable,
-        id: '22222222-2222-2222-2222-222222222202',
+        id: vipId,
         name: 'VIP 1',
         zone: 'VIP',
       },
     ]);
 
-    const locale = TestBed.inject(LocaleService);
-    expect(root().querySelector('[data-testid="tables-summary"]')?.textContent).toContain(
-      locale.uiText('tablesShowingCount').replace('{shown}', '2').replace('{total}', '2'),
-    );
-    expect(
-      root()
-        .querySelector('[data-testid="tables-summary"]')
-        ?.closest('.tables-management-workspace-top'),
-    ).toBeTruthy();
+    expect(root().querySelectorAll('app-table-card')).toHaveLength(2);
 
     const searchInput = root().querySelector<HTMLInputElement>('[data-testid="tables-search-input"]');
     searchInput!.value = 'VIP';
     searchInput!.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    expect(root().querySelector('[data-testid="tables-summary"]')?.textContent).toContain(
-      locale.uiText('tablesShowingCount').replace('{shown}', '1').replace('{total}', '2'),
-    );
+    expect(root().querySelectorAll('app-table-card')).toHaveLength(1);
+    expect(root().querySelector(`[data-testid="table-card-${vipId}"]`)).toBeTruthy();
   });
 
   it('dismisses action success feedback automatically', () => {
@@ -349,7 +341,7 @@ describe('TablesManagementPage', () => {
       expect(
         root().querySelector('[data-testid="tables-success-message"] .floating-notification-pill'),
       ).toBeTruthy();
-      vi.advanceTimersByTime(3999);
+      vi.advanceTimersByTime(1999);
       fixture.detectChanges();
       expect(root().querySelector('[data-testid="tables-success-message"]')).toBeTruthy();
 
