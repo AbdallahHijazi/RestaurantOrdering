@@ -15,6 +15,7 @@ public class TranslationJob : BaseEntity
     public int AttemptCount { get; set; }
     public int MaxAttempts { get; set; } = 3;
     public DateTime? NextAttemptAt { get; set; }
+    public bool BudgetDeferred { get; set; }
     public string IdempotencyKey { get; set; } = string.Empty;
     public string? LastError { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

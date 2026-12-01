@@ -34,6 +34,10 @@ export class AuthService {
   readonly currentSession = this.sessionState.asReadonly();
   readonly isAuthenticated = computed(() => this.sessionState() !== null);
   readonly currentRole = computed(() => this.sessionState()?.role ?? null);
+  readonly tokenRoles = computed(() => {
+    const token = this.sessionState()?.accessToken;
+    return token ? extractAuthClaims(token)?.roles ?? [] : [];
+  });
   readonly restaurantId = computed(() => this.sessionState()?.restaurantId ?? null);
   readonly userId = computed(() => this.sessionState()?.userId ?? null);
   readonly expiresAtUtc = computed(() => this.sessionState()?.expiresAtUtc ?? null);

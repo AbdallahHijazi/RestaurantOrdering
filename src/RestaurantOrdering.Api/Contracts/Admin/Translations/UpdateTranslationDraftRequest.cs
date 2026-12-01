@@ -7,4 +7,7 @@ public sealed class UpdateTranslationDraftRequest
     public string? Address { get; init; }
     public int? ConfirmSourceVersion { get; init; }
     public DateTime? ExpectedUpdatedAt { get; init; }
+    public bool StartFromPublication { get; init; }
+    public bool ReviewCurrentSource { get; init; }
+    public string? ExpectedSourceLocale { get; init; }
 }

@@ -38,7 +38,7 @@ export function buildTranslationReviewQueryParams(
 }
 
 export function isTranslationBulkSelectable(item: TranslationReviewApiDto): boolean {
-  return item.canApprove && !item.isStale;
+  return item.canApprove && !item.isStale && !item.requiresApprovalGuard;
 }
 
 export function isTranslationRetryVisible(item: TranslationReviewApiDto): boolean {
@@ -130,9 +130,9 @@ export function createDraftFormState(item: TranslationReviewApiDto): {
   address: string;
 } {
   return {
-    name: item.draftName ?? '',
-    description: item.draftDescription ?? '',
-    address: item.draftAddress ?? '',
+    name: item.draftName ?? (item.canStartDraft ? item.publishedName : null) ?? '',
+    description: item.draftDescription ?? (item.canStartDraft ? item.publishedDescription : null) ?? '',
+    address: item.draftAddress ?? (item.canStartDraft ? item.publishedAddress : null) ?? '',
   };
 }
 

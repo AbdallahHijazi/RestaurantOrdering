@@ -19,7 +19,37 @@ export interface LocaleMetadata {
 export interface RestaurantSupportedLocale {
   code: string;
   isEnabled: boolean;
+  isPubliclyActive?: boolean;
   sortOrder: number;
+}
+
+export type LanguagePreparationAction = 'prepare' | 'resume' | 'activate' | 'deactivate';
+export type LanguagePreparationState = 'Active' | 'Preparing' | 'Ready' | 'Exceptions' | 'Unavailable' | 'Interrupted' | 'Disabled';
+
+export interface LanguagePreparationCounts {
+  total: number;
+  published: number;
+  original: number;
+  pending: number;
+  running: number;
+  review: number;
+  failed: number;
+  outdated: number;
+  missing: number;
+  safeFallback: number;
+}
+
+export interface LanguagePreparation {
+  code: string;
+  state: LanguagePreparationState;
+  enabled: boolean;
+  publiclyActive: boolean;
+  sizesScanned: boolean;
+  canActivate: boolean;
+  canActivateWithFallback: boolean;
+  canResume: boolean;
+  lastScheduledAt: string | null;
+  counts: LanguagePreparationCounts | null;
 }
 
 export interface RestaurantLocaleSettings {
@@ -28,6 +58,7 @@ export interface RestaurantLocaleSettings {
   supportedLocales: RestaurantSupportedLocale[];
   availableLocales: LocaleMetadata[];
   canManageLocales: boolean;
+  validatedAutoPublishAvailable?: boolean;
 }
 
 export interface UpdateRestaurantLocaleSettingsPayload {

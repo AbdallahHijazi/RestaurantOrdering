@@ -7,7 +7,16 @@ namespace RestaurantOrdering.Application.Common.Localization;
 internal sealed record PublicLocaleContext(
     string DefaultLocale,
     IReadOnlyList<PublicRestaurantSupportedLocale> SupportedLocales,
-    IReadOnlyDictionary<string, PublicLocaleDefinitionInfo> LocaleDefinitions);
+    IReadOnlyDictionary<string, PublicLocaleDefinitionInfo> LocaleDefinitions,
+    IReadOnlySet<string> DisabledLocales)
+{
+    public string PublicDefaultLocale => DisabledLocales.Contains(DefaultLocale)
+        ? SupportedLocales.FirstOrDefault(locale => locale.IsEnabled && LocaleDefinitions.ContainsKey(locale.LocaleCode))?.LocaleCode ?? "und"
+        : DefaultLocale;
+
+    public bool CanExposeCompatibilityLocale(string code) => !DisabledLocales.Contains(code) &&
+        (code == DefaultLocale || !SupportedLocales.Any(locale => locale.LocaleCode == code && !locale.IsEnabled));
+}
 
 internal static class PublicLocaleContextLoader
 {
@@ -25,7 +34,8 @@ internal static class PublicLocaleContextLoader
             .AsNoTracking()
             .Where(item => item.RestaurantId == restaurantId)
             .OrderBy(item => item.SortOrder)
-            .Select(item => new PublicRestaurantSupportedLocale(item.LocaleCode, item.IsEnabled, item.SortOrder))
+            .Select(item => new PublicRestaurantSupportedLocale(
+                item.LocaleCode, item.IsEnabled && item.IsPubliclyActive, item.SortOrder))
             .ToListAsync(cancellationToken);
 
         if (supportedLocales.Count == 0)
@@ -37,16 +47,18 @@ internal static class PublicLocaleContextLoader
             ];
         }
 
-        var localeDefinitions = await context.LocaleDefinitions
+        var definitions = await context.LocaleDefinitions
             .AsNoTracking()
-            .Where(item => item.IsEnabled)
-            .ToDictionaryAsync(
+            .Select(item => new { item.Code, item.Direction, item.IsEnabled })
+            .ToListAsync(cancellationToken);
+        var localeDefinitions = definitions.Where(item => item.IsEnabled)
+            .ToDictionary(
                 item => item.Code,
                 item => new PublicLocaleDefinitionInfo(
                     item.Code,
-                    item.Direction == TextDirection.Rtl ? "rtl" : "ltr"),
-                cancellationToken);
+                    item.Direction == TextDirection.Rtl ? "rtl" : "ltr"));
+        var disabledLocales = definitions.Where(item => !item.IsEnabled).Select(item => item.Code).ToHashSet();
 
-        return new PublicLocaleContext(defaultLocale, supportedLocales, localeDefinitions);
+        return new PublicLocaleContext(defaultLocale, supportedLocales, localeDefinitions, disabledLocales);
     }
 }

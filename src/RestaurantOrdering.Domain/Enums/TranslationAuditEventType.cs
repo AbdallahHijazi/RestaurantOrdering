@@ -11,5 +11,7 @@ public enum TranslationAuditEventType : byte
     TranslationRetried = 7,
     TranslationFailed = 8,
     AutoTranslationGenerated = 9,
-    BulkTranslationsApproved = 10
+    BulkTranslationsApproved = 10,
+    LocalePreparationStarted = 11,
+    LocalePreparationResumed = 12
 }

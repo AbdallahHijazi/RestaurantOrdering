@@ -39,18 +39,9 @@ internal static class TranslationReviewAudit
             restaurantId,
             actorUserId,
             eventType,
-            ToEntityType(resolved.Kind),
+            resolved.EntityType,
             resolved.EntityId,
             resolved.LocaleCode,
             dateTimeService.UtcNow,
             payloadJson));
-
-    private static TranslatableEntityType ToEntityType(TranslationReviewKind kind) =>
-        kind switch
-        {
-            TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
-            TranslationReviewKind.Category => TranslatableEntityType.Category,
-            TranslationReviewKind.MenuItem => TranslatableEntityType.MenuItem,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown translation review kind.")
-        };
 }

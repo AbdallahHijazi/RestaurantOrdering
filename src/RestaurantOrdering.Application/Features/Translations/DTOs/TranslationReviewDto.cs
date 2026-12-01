@@ -1,8 +1,24 @@
 namespace RestaurantOrdering.Application.Features.Translations.DTOs;
 
-public sealed class TranslationReviewDto
+public sealed record TranslationReviewDto
 {
+    public string? SourceLocale { get; init; }
+    public string? SourceName { get; init; }
+    public string? SourceDescription { get; init; }
+    public string? SourceAddress { get; init; }
+    public string? ParentName { get; init; }
+    public string? ManagementPublicationStatus { get; init; }
+    public bool CanWriteDraft { get; init; }
     public bool IsJobOnly { get; init; }
+    public string State { get; init; } = string.Empty;
+    public string PublicationStatus { get; init; } = string.Empty;
+    public int? PublishedSourceVersion { get; init; }
+    public string? PublishedSource { get; init; }
+    public bool HumanApproved { get; init; }
+    public bool IsProtected { get; init; }
+    public bool CanStartDraft { get; init; }
+    public bool RequiresApprovalGuard { get; init; }
+    public string? ReasonCode { get; init; }
     public Guid TranslationId { get; init; }
     public string EntityType { get; init; } = string.Empty;
     public Guid EntityId { get; init; }

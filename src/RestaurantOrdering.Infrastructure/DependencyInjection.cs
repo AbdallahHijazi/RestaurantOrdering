@@ -147,10 +147,40 @@ public static class DependencyInjection
             })
             .ValidateOnStart();
 
+        services.AddOptions<OpenAiTranslationOptions>()
+            .Configure(options =>
+            {
+                var section = configuration.GetSection(OpenAiTranslationOptions.SectionName);
+                options.ApiKey = section[nameof(OpenAiTranslationOptions.ApiKey)] ?? string.Empty;
+                options.Model = section[nameof(OpenAiTranslationOptions.Model)] ?? string.Empty;
+                options.TimeoutSeconds = section.GetValue(nameof(OpenAiTranslationOptions.TimeoutSeconds), 45);
+                options.MaxOutputTokens = section.GetValue(nameof(OpenAiTranslationOptions.MaxOutputTokens), 1600);
+                options.AssessmentMaxOutputTokens = section.GetValue<int?>(nameof(OpenAiTranslationOptions.AssessmentMaxOutputTokens));
+            })
+            .ValidateOnStart();
+
         services.AddSingleton<IValidateOptions<TranslationProviderOptions>, TranslationProviderOptionsValidator>();
         services.AddSingleton<IValidateOptions<AzureTranslatorOptions>, AzureTranslatorOptionsValidator>();
+        services.AddSingleton<IValidateOptions<OpenAiTranslationOptions>, OpenAiTranslationOptionsValidator>();
 
+        services.AddOptions<AiTranslationPricingOptions>()
+            .Bind(configuration.GetSection(AiTranslationPricingOptions.SectionName))
+            .Validate(options => options.IsValid(), "Translation usage pricing contains an invalid or duplicate price.")
+            .ValidateOnStart();
+        services.AddScoped<IAiTranslationUsageLedger, AiTranslationUsageLedger>();
+        services.AddOptions<AiBudgetOptions>()
+            .Bind(configuration.GetSection(AiBudgetOptions.SectionName))
+            .Validate(options => options.IsValid(), "AI budget options contain an invalid mode, currency, bound or exchange rate.");
+        services.AddScoped<AiBudgetAccounting>();
+        services.AddScoped<AiBudgetManagement>();
+        services.AddScoped<RestaurantOrdering.Application.Features.Translations.Budgets.IAiOperationsReporting, AiOperationsReporting>();
+        services.AddScoped<RestaurantOrdering.Application.Features.Translations.Budgets.IAiBudgetManagement>(
+            provider => provider.GetRequiredService<AiBudgetManagement>());
         RegisterTranslationProvider(services);
+        services.AddSingleton(provider => new TranslationPublicationPolicy(
+            configuration.GetValue<bool>("TranslationProvider:EnableValidatedAutoPublish") &&
+            string.Equals(provider.GetRequiredService<IOptions<TranslationProviderOptions>>().Value.Provider,
+                TranslationProviderNames.OpenAi, StringComparison.OrdinalIgnoreCase)));
 
         services.AddOptions<TranslationWorkerOptions>()
             .Configure(options =>
@@ -187,6 +217,8 @@ public static class DependencyInjection
 
         services.AddSingleton<ITranslationJobWorkerIdentity, TranslationJobWorkerIdentity>();
         services.AddScoped<ITranslationJobClaimService, TranslationJobClaimService>();
+        services.AddSingleton(provider => new LanguagePreparationWorkerAvailability(
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<TranslationWorkerOptions>>().Value.Enabled));
         services.AddScoped<ITranslationJobWorkerExecutor, TranslationJobWorkerExecutor>();
         services.AddHostedService<TranslationJobWorker>();
 
@@ -204,9 +236,21 @@ public static class DependencyInjection
 
         services.AddScoped<NoOpTranslationProvider>();
         services.AddScoped<AzureTranslatorProvider>();
+        services.AddHttpClient(OpenAiTranslationProvider.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://api.openai.com/");
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<OpenAiTranslationProvider>();
         services.AddScoped<ITranslationProvider>(serviceProvider =>
         {
             var providerOptions = serviceProvider.GetRequiredService<IOptions<TranslationProviderOptions>>().Value;
+
+            if (string.Equals(providerOptions.Provider, TranslationProviderNames.OpenAi, StringComparison.OrdinalIgnoreCase))
+            {
+                return serviceProvider.GetRequiredService<OpenAiTranslationProvider>();
+            }
 
             return string.Equals(
                 providerOptions.Provider,

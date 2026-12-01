@@ -4,7 +4,10 @@ import { Observable, map, tap } from 'rxjs';
 import { API_BASE_URL } from '../config/api-config';
 import { resolveEnabledPreviewLocales } from '../../features/admin/restaurant-profile/data-access/restaurant-locale-settings.util';
 import { DirectionService } from './direction.service';
-import type { LocaleMetadata, RestaurantLocaleSettings, UpdateRestaurantLocaleSettingsPayload } from './locale.types';
+import type {
+  LanguagePreparation, LanguagePreparationAction, LocaleMetadata,
+  RestaurantLocaleSettings, UpdateRestaurantLocaleSettingsPayload,
+} from './locale.types';
 import {
   mapRestaurantLocaleSettingsDto,
   mapSystemLocaleDto,
@@ -42,6 +45,20 @@ export class LocaleApiService {
         map(mapRestaurantLocaleSettingsDto),
         tap((settings) => this.directionService.registerLocales(settings.availableLocales)),
       );
+  }
+
+  getLanguagePreparations(restaurantId: string): Observable<LanguagePreparation[]> {
+    return this.http.get<LanguagePreparation[]>(`${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/locales/preparations`);
+  }
+
+  changeLanguagePreparation(
+    restaurantId: string, locale: string, action: LanguagePreparationAction, allowFallback = false,
+  ): Observable<LanguagePreparation> {
+    return this.http.post<LanguagePreparation>(
+      `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/locales/${encodeURIComponent(locale)}/${action}`,
+      null,
+      allowFallback ? { params: { allowFallback } } : undefined,
+    );
   }
 
   updateRestaurantLocaleSettings(

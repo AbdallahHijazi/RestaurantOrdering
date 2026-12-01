@@ -18,6 +18,7 @@ export interface SystemLocaleApiDto {
 export interface RestaurantSupportedLocaleApiDto {
   code: string;
   isEnabled: boolean;
+  isPubliclyActive?: boolean;
   sortOrder: number;
 }
 
@@ -27,6 +28,7 @@ export interface RestaurantLocaleSettingsApiDto {
   supportedLocales: RestaurantSupportedLocaleApiDto[];
   availableLocales: SystemLocaleApiDto[];
   canManageLocales: boolean;
+  validatedAutoPublishAvailable?: boolean;
 }
 
 export interface UpdateRestaurantLocaleSettingsApiRequest {
@@ -53,6 +55,9 @@ export function mapRestaurantLocaleSettingsDto(
     supportedLocales: dto.supportedLocales.map(mapRestaurantSupportedLocaleDto),
     availableLocales: dto.availableLocales.map(mapSystemLocaleDto),
     canManageLocales: dto.canManageLocales,
+    ...(dto.validatedAutoPublishAvailable !== undefined
+      ? { validatedAutoPublishAvailable: dto.validatedAutoPublishAvailable }
+      : {}),
   };
 }
 
@@ -62,6 +67,7 @@ export function mapRestaurantSupportedLocaleDto(
   return {
     code: dto.code.trim().toLowerCase(),
     isEnabled: dto.isEnabled,
+    ...(dto.isPubliclyActive !== undefined ? { isPubliclyActive: dto.isPubliclyActive } : {}),
     sortOrder: dto.sortOrder,
   };
 }

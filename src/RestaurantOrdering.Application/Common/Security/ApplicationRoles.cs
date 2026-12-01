@@ -5,12 +5,18 @@ public static class ApplicationRoles
     public const string RestaurantOwner = "RestaurantOwner";
     public const string RestaurantManager = "RestaurantManager";
     public const string KitchenManager = "KitchenManager";
+    public const string PlatformAiUsageReader = "PlatformAiUsageReader";
+    public const string PlatformAiBudgetAdministrator = "PlatformAiBudgetAdministrator";
+    public const string PlatformAiBudgetReconciler = "PlatformAiBudgetReconciler";
 
     public static readonly IReadOnlyList<string> All =
     [
         RestaurantOwner,
         RestaurantManager,
-        KitchenManager
+        KitchenManager,
+        PlatformAiUsageReader,
+        PlatformAiBudgetAdministrator,
+        PlatformAiBudgetReconciler
     ];
 }
 

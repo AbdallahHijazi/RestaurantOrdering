@@ -6,6 +6,7 @@ namespace RestaurantOrdering.IntegrationTests.Infrastructure;
 public sealed class FakeTranslationProvider : ITranslationProvider
 {
     public bool ShouldFail { get; set; }
+    public bool UsesGenerativeValidation { get; set; }
 
     public string? FailureErrorCode { get; set; }
 
@@ -18,6 +19,7 @@ public sealed class FakeTranslationProvider : ITranslationProvider
     public void Reset()
     {
         ShouldFail = false;
+        UsesGenerativeValidation = false;
         FailureErrorCode = null;
         FailureMessage = null;
         TranslateOverride = null;

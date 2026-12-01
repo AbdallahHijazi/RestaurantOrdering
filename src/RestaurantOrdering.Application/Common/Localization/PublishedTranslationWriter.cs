@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Interfaces;
+using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Domain.Enums;
 
@@ -24,6 +25,57 @@ public sealed class PublishedTranslationWriter : IPublishedTranslationWriter
     {
         _context = context;
         _dateTimeService = dateTimeService;
+    }
+
+    public bool TryPublishMachineTranslation(
+        ITranslationRecord translation, TranslationFields fields, int contentVersion, DateTime now)
+    {
+        if (TranslationPublicationPolicy.HasProtectedPublication(translation) ||
+            TranslationPublicationPolicy.HasProtectedDraft(translation) ||
+            TranslationPublicationPolicy.HasCurrentPublication(translation, contentVersion) ||
+            translation.PublishedSourceVersion > contentVersion || translation.DraftSourceVersion > contentVersion)
+        {
+            return false;
+        }
+
+        ApplyPublishedFields(translation, fields.Name, fields.Description, TranslationSource.Machine, contentVersion, now);
+        if (translation is RestaurantTranslation restaurant)
+        {
+            restaurant.Address = NormalizeOptional(fields.Address);
+        }
+
+        ClearDraft(translation);
+        return true;
+    }
+
+    internal static void PublishApprovedDraft(ITranslationRecord translation, Guid approverId, DateTime now)
+    {
+        var source = translation.DraftSource is null or TranslationSource.ManualOverride
+            ? TranslationSource.Manual : translation.DraftSource.Value;
+        ApplyPublishedFields(translation, translation.DraftName!, translation.DraftDescription,
+            source, translation.DraftSourceVersion, now);
+        translation.ApprovedByUserId = approverId;
+        if (translation is RestaurantTranslation restaurant)
+        {
+            restaurant.Address = NormalizeOptional(restaurant.DraftAddress);
+        }
+
+        ClearDraft(translation);
+    }
+
+    private static void ClearDraft(ITranslationRecord translation)
+    {
+        translation.DraftName = null;
+        translation.DraftDescription = null;
+        translation.DraftStatus = null;
+        translation.DraftSource = null;
+        translation.DraftSourceVersion = null;
+        translation.DraftGeneratedAt = null;
+        translation.DraftLastError = null;
+        if (translation is RestaurantTranslation restaurant)
+        {
+            restaurant.DraftAddress = null;
+        }
     }
 
     public async Task EnsureLegacyBilingualWriteSupportedAsync(
@@ -386,39 +438,16 @@ public sealed class PublishedTranslationWriter : IPublishedTranslationWriter
         int contentVersion,
         DateTime approvedAt)
     {
-        translation.Name = name.Trim();
-        translation.Description = NormalizeOptional(description);
         translation.Address = NormalizeOptional(address);
-        translation.PublishedSource = publishedSource;
-        translation.PublishedSourceVersion = contentVersion;
-        translation.ApprovedAt = approvedAt;
-        translation.ApprovedByUserId = null;
-        translation.UpdatedAt = approvedAt;
+        ApplyPublishedFields(translation, name, description, publishedSource, contentVersion, approvedAt);
     }
 
     private static void ApplyPublishedFields(
-        CategoryTranslation translation,
+        ITranslationRecord translation,
         string name,
         string? description,
         TranslationSource publishedSource,
-        int contentVersion,
-        DateTime approvedAt)
-    {
-        translation.Name = name.Trim();
-        translation.Description = NormalizeOptional(description);
-        translation.PublishedSource = publishedSource;
-        translation.PublishedSourceVersion = contentVersion;
-        translation.ApprovedAt = approvedAt;
-        translation.ApprovedByUserId = null;
-        translation.UpdatedAt = approvedAt;
-    }
-
-    private static void ApplyPublishedFields(
-        MenuItemTranslation translation,
-        string name,
-        string? description,
-        TranslationSource publishedSource,
-        int contentVersion,
+        int? contentVersion,
         DateTime approvedAt)
     {
         translation.Name = name.Trim();

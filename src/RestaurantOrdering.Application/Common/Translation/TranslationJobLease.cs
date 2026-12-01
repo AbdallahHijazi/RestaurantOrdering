@@ -12,6 +12,7 @@ public static class TranslationJobLease
         string workerId)
     {
         job.Status = TranslationJobStatus.Running;
+        job.BudgetDeferred = false;
         job.ClaimedAt = claimedAt;
         job.LeaseExpiresAt = leaseExpiresAt;
         job.WorkerId = workerId;

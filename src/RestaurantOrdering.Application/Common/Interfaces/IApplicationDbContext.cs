@@ -20,7 +20,10 @@ public interface IApplicationDbContext
     DbSet<RestaurantTranslation> RestaurantTranslations { get; }
     DbSet<CategoryTranslation> CategoryTranslations { get; }
     DbSet<MenuItemTranslation> MenuItemTranslations { get; }
+    DbSet<MenuItemSizeLabel> MenuItemSizeLabels { get; }
+    DbSet<MenuItemSizeTranslation> MenuItemSizeTranslations { get; }
     DbSet<TranslationJob> TranslationJobs { get; }
+    DbSet<AiUsageOperation> AiUsageOperations { get; }
     DbSet<TranslationAuditLog> TranslationAuditLogs { get; }
     DbSet<RestaurantUserPermissionGrant> RestaurantUserPermissionGrants { get; }
 

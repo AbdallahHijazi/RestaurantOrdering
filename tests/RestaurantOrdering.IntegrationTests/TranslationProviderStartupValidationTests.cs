@@ -12,6 +12,40 @@ namespace RestaurantOrdering.IntegrationTests;
 
 public sealed class TranslationProviderStartupValidationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenAiSelectionAndPublicationGateAreExplicit(bool publicationEnabled)
+    {
+        using var factory = TestWebApplicationFactory.CreateForProviderSelection(
+            useFakeTranslationProvider: false,
+            configure: config =>
+            {
+                config["TranslationProvider:Provider"] = TranslationProviderNames.OpenAi;
+                config["TranslationProvider:OpenAI:Model"] = "test-model";
+                config["TranslationProvider:OpenAI:ApiKey"] = "test-only";
+                config["TranslationProvider:EnableValidatedAutoPublish"] = publicationEnabled.ToString();
+            });
+        using var scope = factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITranslationProvider>().Should().BeOfType<OpenAiTranslationProvider>();
+        scope.ServiceProvider.GetRequiredService<TranslationPublicationPolicy>().Enabled.Should().Be(publicationEnabled);
+    }
+
+    [Fact]
+    public void OpenAiWithoutCredentialsFailsStartupWhenSelected()
+    {
+        using var factory = TestWebApplicationFactory.CreateForProviderSelection(
+            useFakeTranslationProvider: false,
+            configure: config =>
+            {
+                config["TranslationProvider:Provider"] = TranslationProviderNames.OpenAi;
+                config["TranslationProvider:OpenAI:Model"] = "test-model";
+                config["TranslationProvider:OpenAI:ApiKey"] = string.Empty;
+            });
+
+        Action start = () => factory.CreateClient();
+        start.Should().Throw<OptionsValidationException>().WithMessage("*server-side API key*");
+    }
     [Fact]
     public void DefaultProvider_ResolvesNoOpTranslationProvider()
     {

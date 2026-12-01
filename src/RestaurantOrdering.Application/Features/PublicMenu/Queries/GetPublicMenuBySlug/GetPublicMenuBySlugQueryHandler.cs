@@ -52,9 +52,11 @@ public sealed class GetPublicMenuBySlugQueryHandler
             settings?.DefaultLocale,
             cancellationToken);
 
-        var defaultLocale = localeContext.DefaultLocale;
+        var defaultLocale = localeContext.PublicDefaultLocale;
         var supportedLocales = localeContext.SupportedLocales;
         var localeDefinitions = localeContext.LocaleDefinitions;
+        var exposeArabic = localeContext.CanExposeCompatibilityLocale("ar");
+        var exposeEnglish = localeContext.CanExposeCompatibilityLocale("en");
 
         var menuLocale = _publicLocaleResolver.ResolveMenuLocale(
             request.Lang,
@@ -65,7 +67,7 @@ public sealed class GetPublicMenuBySlugQueryHandler
         var enabledLocaleCodes = supportedLocales
             .Where(item => item.IsEnabled)
             .OrderBy(item => item.SortOrder)
-            .Select(item => item.LocaleCode)
+            .Select(item => item.LocaleCode).Append(defaultLocale).Distinct()
             .ToList();
         var localeNames = await _context.LocaleDefinitions
             .AsNoTracking()
@@ -151,6 +153,33 @@ public sealed class GetPublicMenuBySlugQueryHandler
             menuItems.Select(item => item.Id).ToList(),
             cancellationToken);
 
+        var sizedItemIds = menuItems.Where(item => item.UsesSizes).Select(item => item.Id).ToArray();
+        var sizeLocaleCodes = supportedLocales.Where(locale => locale.IsEnabled && localeDefinitions.ContainsKey(locale.LocaleCode))
+            .Select(locale => locale.LocaleCode).Append(defaultLocale).Distinct().ToArray();
+        var sizeTranslations = sizedItemIds.Length == 0 ? [] : await _context.MenuItemSizeTranslations.AsNoTracking()
+            .Where(row => row.SizeLabel.MenuItem.RestaurantId == restaurant.Id &&
+                sizedItemIds.Contains(row.SizeLabel.MenuItemId) && !row.SizeLabel.IsRetired &&
+                row.PublishedSourceVersion == row.SizeLabel.ContentVersion && row.Name != null &&
+                row.Name.Trim() != "" && sizeLocaleCodes.Contains(row.LocaleCode))
+            .Select(row => new
+            {
+                row.SizeLabel.MenuItemId, row.SizeLabel.SizeId, SourceName = row.SizeLabel.Name,
+                row.SizeLabel.SourceLocaleCode, row.LocaleCode, Name = row.Name!
+            }).ToListAsync(cancellationToken);
+        var translationsBySize = sizeTranslations.GroupBy(row => (row.MenuItemId, row.SizeId))
+            .ToDictionary(group => group.Key, group => new
+            {
+                group.First().SourceName, group.First().SourceLocaleCode,
+                Labels = group.ToDictionary(row => row.LocaleCode, row => row.Name)
+            });
+
+        IReadOnlyList<MenuItemSize>? ResolveSizes(MenuItem item) =>
+            item.UsesSizes ? item.Sizes?.Select(size => size.Id is { } id &&
+                translationsBySize.TryGetValue((item.Id, id), out var label) && label.SourceName == size.Name
+                    ? size with { Name = _publicLocaleResolver.ResolveSizeName(menuLocale, defaultLocale,
+                        supportedLocales, localeDefinitions, label.Labels, label.SourceLocaleCode, size.Name) }
+                    : size).ToArray() : null;
+
         var imageFileIds = menuItems
             .Where(item => item.ImageFileId.HasValue)
             .Select(item => item.ImageFileId!.Value)
@@ -219,7 +248,8 @@ public sealed class GetPublicMenuBySlugQueryHandler
                                 legacyMenuItemTranslations,
                                 item.Id,
                                 "en"),
-                            localizedItem);
+                            localizedItem,
+                            ResolveSizes(item), exposeArabic, exposeEnglish);
                     })
                     .ToList()
                     .AsReadOnly());
@@ -250,7 +280,7 @@ public sealed class GetPublicMenuBySlugQueryHandler
                         legacyCategoryTranslations,
                         category.Id,
                         "en"),
-                    localizedCategory);
+                    localizedCategory, exposeArabic, exposeEnglish);
             })
             .ToList()
             .AsReadOnly();
@@ -259,22 +289,22 @@ public sealed class GetPublicMenuBySlugQueryHandler
         {
             Id = restaurant.Id,
             Slug = restaurant.Slug,
-            NameAr = PublicMenuMappings.ResolveCompatibilityField(
+            NameAr = !exposeArabic ? localizedRestaurant.Name : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Name,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.NameAr) ?? PublicLocaleResolver.MissingName,
-            NameEn = PublicMenuMappings.ResolveCompatibilityField(
+            NameEn = !exposeEnglish ? null : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Name,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.NameEn),
-            DescriptionAr = PublicMenuMappings.ResolveCompatibilityField(
+            DescriptionAr = !exposeArabic ? null : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Description,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.DescriptionAr),
-            DescriptionEn = PublicMenuMappings.ResolveCompatibilityField(
+            DescriptionEn = !exposeEnglish ? null : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Description,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
@@ -285,12 +315,12 @@ public sealed class GetPublicMenuBySlugQueryHandler
             AccentColor = restaurant.AccentColor,
             PhoneNumber = restaurant.PhoneNumber,
             WhatsAppNumber = restaurant.WhatsAppNumber,
-            AddressAr = PublicMenuMappings.ResolveCompatibilityField(
+            AddressAr = !exposeArabic ? null : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantArTranslation?.Address,
                 restaurantArTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,
                 restaurant.AddressAr),
-            AddressEn = PublicMenuMappings.ResolveCompatibilityField(
+            AddressEn = !exposeEnglish ? null : PublicMenuMappings.ResolveCompatibilityField(
                 restaurantEnTranslation?.Address,
                 restaurantEnTranslation?.PublishedSourceVersion,
                 restaurant.ContentVersion,

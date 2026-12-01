@@ -1,9 +1,13 @@
 namespace RestaurantOrdering.Application.Common.Interfaces;
 
 using RestaurantOrdering.Domain.Entities;
+using RestaurantOrdering.Application.Common.Translation;
 
 public interface IPublishedTranslationWriter
 {
+    bool TryPublishMachineTranslation(
+        ITranslationRecord translation, TranslationFields fields, int contentVersion, DateTime now);
+
     Task EnsureLegacyBilingualWriteSupportedAsync(
         Guid restaurantId,
         CancellationToken cancellationToken);

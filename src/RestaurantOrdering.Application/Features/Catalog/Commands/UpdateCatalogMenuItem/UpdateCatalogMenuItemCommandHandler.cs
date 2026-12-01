@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Application.Common.Localization;
+using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Application.Features.MenuItems.Common;
 using RestaurantOrdering.Application.Features.MenuItems.DTOs;
 using RestaurantOrdering.Domain.Enums;
@@ -110,9 +111,12 @@ public sealed class UpdateCatalogMenuItemCommandHandler
         menuItem.DisplayOrder = request.DisplayOrder;
         menuItem.IsAvailable = request.IsAvailable;
         menuItem.IsActive = request.IsActive;
+        var previousSizes = menuItem.Sizes;
         MenuItemSizeConfiguration.Apply(menuItem, request.UsesSizes, sizes, request.IsAvailable && request.IsActive);
         MenuDiscountConfiguration.Apply(menuItem, discount, request.SizeDiscountMode, request.UniformDiscount);
         menuItem.UpdatedAt = _dateTimeService.UtcNow;
+        await MenuItemSizeLocalization.SynchronizeAsync(
+            _context, _translationJobEnqueuer, menuItem, previousSizes, defaultLocale, menuItem.UpdatedAt.Value, cancellationToken);
 
         if (contentChanged)
         {

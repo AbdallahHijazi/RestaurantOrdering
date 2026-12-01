@@ -7,4 +7,5 @@ public sealed class RestaurantLocaleSettingsDto
     public IReadOnlyList<RestaurantSupportedLocaleDto> SupportedLocales { get; init; } = Array.Empty<RestaurantSupportedLocaleDto>();
     public IReadOnlyList<SystemLocaleDto> AvailableLocales { get; init; } = Array.Empty<SystemLocaleDto>();
     public bool CanManageLocales { get; init; }
+    public bool ValidatedAutoPublishAvailable { get; init; }
 }

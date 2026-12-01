@@ -9,5 +9,6 @@ public sealed record ApproveTranslationCommand(
     Guid RestaurantId,
     Guid TranslationId,
     DateTime? ExpectedUpdatedAt = null,
-    int? ExpectedSourceVersion = null)
+    int? ExpectedSourceVersion = null,
+    string? ExpectedSourceLocale = null)
     : IRequest<TranslationReviewDto>, IRestaurantDashboardScopedRequest, ITranslationWriteRequest;

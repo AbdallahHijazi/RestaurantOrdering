@@ -497,6 +497,10 @@ public sealed class DynamicCatalogAuthoringTests : IClassFixture<TestWebApplicat
         public Task EnsureLegacyBilingualWriteSupportedAsync(Guid restaurantId, CancellationToken cancellationToken) =>
             _inner.EnsureLegacyBilingualWriteSupportedAsync(restaurantId, cancellationToken);
 
+        public bool TryPublishMachineTranslation(ITranslationRecord translation,
+            RestaurantOrdering.Application.Common.Translation.TranslationFields fields, int contentVersion, DateTime now) =>
+            _inner.TryPublishMachineTranslation(translation, fields, contentVersion, now);
+
         public Task InitializeRegistrationCatalogAsync(Restaurant restaurant, CancellationToken cancellationToken) =>
             _inner.InitializeRegistrationCatalogAsync(restaurant, cancellationToken);
 

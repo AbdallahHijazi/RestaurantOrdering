@@ -24,7 +24,10 @@ public static class PublicMenuMappings
         string? imageUrl = null,
         MenuItemTranslation? arTranslation = null,
         MenuItemTranslation? enTranslation = null,
-        PublicLocalizedContent? localizedContent = null)
+        PublicLocalizedContent? localizedContent = null,
+        IReadOnlyList<MenuItemSize>? localizedSizes = null,
+        bool exposeArabic = true,
+        bool exposeEnglish = true)
     {
         localizedContent ??= new PublicLocalizedContent(
             menuItem.NameAr,
@@ -40,28 +43,28 @@ public static class PublicMenuMappings
             CategoryId = menuItem.CategoryId,
             ImageFileId = menuItem.ImageFileId,
             ImageUrl = imageUrl,
-            NameAr = ResolveCompatibilityField(
+            NameAr = !exposeArabic ? localizedContent.Name : ResolveCompatibilityField(
                 arTranslation?.Name,
                 arTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.NameAr) ?? PublicLocaleResolver.MissingName,
-            NameEn = ResolveCompatibilityField(
+            NameEn = !exposeEnglish ? null : ResolveCompatibilityField(
                 enTranslation?.Name,
                 enTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.NameEn),
-            DescriptionAr = ResolveCompatibilityField(
+            DescriptionAr = !exposeArabic ? null : ResolveCompatibilityField(
                 arTranslation?.Description,
                 arTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.DescriptionAr),
-            DescriptionEn = ResolveCompatibilityField(
+            DescriptionEn = !exposeEnglish ? null : ResolveCompatibilityField(
                 enTranslation?.Description,
                 enTranslation?.PublishedSourceVersion,
                 menuItem.ContentVersion,
                 menuItem.DescriptionEn),
             UsesSizes = menuItem.UsesSizes,
-            Sizes = menuItem.UsesSizes ? menuItem.Sizes : null,
+            Sizes = menuItem.UsesSizes ? localizedSizes ?? menuItem.Sizes : null,
             Price = menuItem.Price,
             Pricing = pricing,
             SizePrices = MenuPricing.ForSizes(menuItem),
@@ -79,7 +82,9 @@ public static class PublicMenuMappings
         IReadOnlyList<PublicMenuItemDto> items,
         CategoryTranslation? arTranslation = null,
         CategoryTranslation? enTranslation = null,
-        PublicLocalizedContent? localizedContent = null)
+        PublicLocalizedContent? localizedContent = null,
+        bool exposeArabic = true,
+        bool exposeEnglish = true)
     {
         localizedContent ??= new PublicLocalizedContent(
             category.NameAr,
@@ -91,22 +96,22 @@ public static class PublicMenuMappings
         return new PublicMenuCategoryDto
         {
             Id = category.Id,
-            NameAr = ResolveCompatibilityField(
+            NameAr = !exposeArabic ? localizedContent.Name : ResolveCompatibilityField(
                 arTranslation?.Name,
                 arTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
                 category.NameAr) ?? PublicLocaleResolver.MissingName,
-            NameEn = ResolveCompatibilityField(
+            NameEn = !exposeEnglish ? null : ResolveCompatibilityField(
                 enTranslation?.Name,
                 enTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
                 category.NameEn),
-            DescriptionAr = ResolveCompatibilityField(
+            DescriptionAr = !exposeArabic ? null : ResolveCompatibilityField(
                 arTranslation?.Description,
                 arTranslation?.PublishedSourceVersion,
                 category.ContentVersion,
                 category.DescriptionAr),
-            DescriptionEn = ResolveCompatibilityField(
+            DescriptionEn = !exposeEnglish ? null : ResolveCompatibilityField(
                 enTranslation?.Description,
                 enTranslation?.PublishedSourceVersion,
                 category.ContentVersion,

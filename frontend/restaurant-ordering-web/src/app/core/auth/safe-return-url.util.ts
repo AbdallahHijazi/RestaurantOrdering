@@ -1,11 +1,11 @@
-import { ApplicationRole, getDefaultRouteForRole } from './application-roles';
+import { ApplicationRole, getDefaultRouteForRole, platformAiRoles } from './application-roles';
 
 export const DEFAULT_ADMIN_ROUTE = '/admin/dashboard';
 export const DEFAULT_KITCHEN_ROUTE = '/kitchen';
 
 export function sanitizeReturnUrl(
   returnUrl: string | null | undefined,
-  allowedPrefix: '/admin' | '/kitchen',
+  allowedPrefix: '/admin' | '/kitchen' | '/platform',
 ): string | null {
   if (!returnUrl) {
     return null;
@@ -33,6 +33,9 @@ export function sanitizeReturnUrlForRole(
 ): string | null {
   if (role === 'KitchenManager') {
     return sanitizeReturnUrl(returnUrl, '/kitchen');
+  }
+  if (platformAiRoles.some((platformRole) => platformRole === role)) {
+    return sanitizeReturnUrl(returnUrl, '/platform');
   }
 
   return sanitizeReturnUrl(returnUrl, '/admin');

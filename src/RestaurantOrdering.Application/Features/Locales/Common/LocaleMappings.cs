@@ -18,6 +18,7 @@ public static class LocaleMappings
     {
         Code = locale.LocaleCode,
         IsEnabled = locale.IsEnabled,
+        IsPubliclyActive = locale.IsEnabled && locale.IsPubliclyActive,
         SortOrder = locale.SortOrder
     };
 

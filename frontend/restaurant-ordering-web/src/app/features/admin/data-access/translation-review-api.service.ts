@@ -5,6 +5,13 @@ import { API_BASE_URL } from '../../../core/config/api-config';
 import type {
   BulkApproveTranslationsApiRequest,
   PagedTranslationReviewResultApiDto,
+  TranslationAttention,
+  TranslationJobFilter,
+  TranslationManagementItem,
+  TranslationManagementFilters,
+  TranslationManagementJob,
+  TranslationManagementPage,
+  TranslationManagementResult,
   TranslationReviewApiDto,
   TranslationReviewListQueryParams,
   UpdateTranslationDraftApiRequest,
@@ -45,10 +52,46 @@ export class TranslationReviewApiService {
     );
   }
 
-  getTranslation(restaurantId: string, translationId: string): Observable<TranslationReviewApiDto> {
+  getManagement(
+    restaurantId: string, page: number, search: string, attention: TranslationAttention | '',
+    filters: TranslationManagementFilters = {},
+  ): Observable<TranslationManagementResult> {
+    return this.http.get<TranslationManagementResult>(`${this.url(restaurantId)}/management`, {
+      params: { page, ...(search ? { search } : {}), ...(attention ? { attention } : {}),
+        ...(filters.entityType ? { entityType: filters.entityType } : {}), ...(filters.locale ? { locale: filters.locale } : {}) },
+    });
+  }
+
+  getJobs(
+    restaurantId: string, page: number, status: TranslationJobFilter | '',
+    filters: TranslationManagementFilters = {},
+  ): Observable<TranslationManagementPage<TranslationManagementJob>> {
+    return this.http.get<TranslationManagementPage<TranslationManagementJob>>(`${this.url(restaurantId)}/jobs`, {
+      params: { page, ...(status ? { status } : {}),
+        ...(filters.entityType ? { entityType: filters.entityType } : {}), ...(filters.locale ? { locale: filters.locale } : {}) },
+    });
+  }
+
+  getManagementItem(restaurantId: string, target: TranslationManagementItem): Observable<TranslationManagementItem> {
+    return this.http.get<TranslationManagementItem>(
+      `${this.url(restaurantId)}/management/${target.entityType}/${target.entityId}/${encodeURIComponent(target.locale)}`,
+    );
+  }
+
+  getTranslation(restaurantId: string, translationId: string, includeSource = false): Observable<TranslationReviewApiDto> {
     return this.http.get<TranslationReviewApiDto>(
       `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/translations/${translationId}`,
+      includeSource ? { params: { includeSource: true } } : undefined,
     );
+  }
+
+  createDraft(
+    restaurantId: string, target: TranslationManagementItem, payload: UpdateTranslationDraftApiRequest,
+  ): Observable<TranslationReviewApiDto> {
+    const { entityType, entityId, locale } = target;
+    return this.http.put<TranslationReviewApiDto>(`${this.url(restaurantId)}/draft`, payload, {
+      params: { entityType, entityId, locale },
+    });
   }
 
   updateDraft(
@@ -65,7 +108,7 @@ export class TranslationReviewApiService {
   approveTranslation(
     restaurantId: string,
     translationId: string,
-    guard?: { updatedAt: string | null; currentContentVersion: number },
+    guard?: { updatedAt: string | null; currentContentVersion: number; sourceLocale?: string | null },
   ): Observable<TranslationReviewApiDto> {
     return this.http.post<TranslationReviewApiDto>(
       `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/translations/${translationId}/approve`,
@@ -73,6 +116,7 @@ export class TranslationReviewApiService {
       guard ? { params: {
         expectedSourceVersion: guard.currentContentVersion,
         ...(guard.updatedAt ? { expectedUpdatedAt: guard.updatedAt } : {}),
+        ...(guard.sourceLocale ? { expectedSourceLocale: guard.sourceLocale } : {}),
       } } : undefined,
     );
   }
@@ -96,5 +140,9 @@ export class TranslationReviewApiService {
       `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/translations/${translationId}/retry`,
       {},
     );
+  }
+
+  private url(restaurantId: string): string {
+    return `${API_BASE_URL}/api/v1/admin/restaurants/${restaurantId}/translations`;
   }
 }

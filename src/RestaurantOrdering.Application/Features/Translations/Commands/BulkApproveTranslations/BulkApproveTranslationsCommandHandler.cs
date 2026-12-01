@@ -104,7 +104,7 @@ public sealed class BulkApproveTranslationsCommandHandler
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
                 resolved.RestaurantId,
-                ToEntityType(resolved.Kind),
+                resolved.EntityType,
                 resolved.EntityId,
                 resolved.LocaleCode,
                 resolved.ContentVersion,
@@ -115,13 +115,4 @@ public sealed class BulkApproveTranslationsCommandHandler
 
         return results;
     }
-
-    private static TranslatableEntityType ToEntityType(TranslationReviewKind kind) =>
-        kind switch
-        {
-            TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
-            TranslationReviewKind.Category => TranslatableEntityType.Category,
-            TranslationReviewKind.MenuItem => TranslatableEntityType.MenuItem,
-            _ => throw new InvalidOperationException("Unknown translation review kind.")
-        };
 }

@@ -2,11 +2,18 @@ import { Routes } from '@angular/router';
 import { ApplicationRoles } from './core/auth/application-roles';
 import { authGuard } from './core/auth/auth.guard';
 import { guestGuard } from './core/auth/guest.guard';
+import { platformAiGuard } from './core/auth/platform-ai.guard';
 import { roleGuard } from './core/auth/role.guard';
 
 const adminRoles = [ApplicationRoles.RestaurantOwner, ApplicationRoles.RestaurantManager];
 
 export const routes: Routes = [
+  {
+    path: 'platform/ai-operations',
+    canActivate: [authGuard, platformAiGuard],
+    loadComponent: () =>
+      import('./features/platform-ai/ai-operations-page').then((m) => m.AiOperationsPage),
+  },
   {
     path: '',
     pathMatch: 'full',
@@ -88,6 +95,7 @@ export const routes: Routes = [
           },
           {
             path: 'translation-review',
+            canDeactivate: [(component: { canLeave(): boolean }) => component.canLeave()],
             data: {
               roles: [ApplicationRoles.RestaurantOwner],
             },

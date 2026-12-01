@@ -1,7 +1,7 @@
 using RestaurantOrdering.Application.Common.Exceptions;
 using FluentValidation;
 using FluentValidation.Results;
-using RestaurantOrdering.Application.Features.Translations.Common;
+using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Domain.Enums;
 
 namespace RestaurantOrdering.Application.Features.Translations.Common;
@@ -33,24 +33,37 @@ internal static class TranslationReviewValidation
     }
 
     public static void EnsureApprovable(
-        ResolvedTranslation resolved, DateTime? expectedUpdatedAt = null, int? expectedSourceVersion = null)
+        ResolvedTranslation resolved, DateTime? expectedUpdatedAt = null, int? expectedSourceVersion = null,
+        bool guardSourceSnapshot = false)
     {
-        EnsureDraftExists(resolved);
-        EnsureNotStale(resolved);
-        if ((expectedSourceVersion.HasValue && resolved.ContentVersion != expectedSourceVersion) ||
-            (expectedUpdatedAt.HasValue &&
-             resolved.ToSnapshot(hasFailedJobForCurrentVersion: false).UpdatedAt != expectedUpdatedAt))
+        var size = resolved.Kind == TranslationReviewKind.MenuItemSize;
+        if (!size)
+        {
+            EnsureDraftExists(resolved);
+        }
+        if (!guardSourceSnapshot)
+        {
+            EnsureNotStale(resolved);
+        }
+        var snapshot = resolved.ToSnapshot(hasFailedJobForCurrentVersion: false);
+        if ((TranslationReviewMappings.RequiresApprovalGuard(snapshot) &&
+                (!expectedSourceVersion.HasValue || !expectedUpdatedAt.HasValue ||
+                 snapshot.DraftSourceVersion != resolved.ContentVersion)) ||
+            (expectedSourceVersion.HasValue && resolved.ContentVersion != expectedSourceVersion) ||
+            (expectedUpdatedAt.HasValue && snapshot.UpdatedAt != expectedUpdatedAt))
         {
             throw new ConflictException("The selected draft changed. Reload it before approving.");
         }
+        if (size)
+        {
+            EnsureDraftExists(resolved);
+        }
+        if (guardSourceSnapshot)
+        {
+            EnsureNotStale(resolved);
+        }
 
-        if (resolved.Kind switch
-            {
-                TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus,
-                TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus,
-                TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus,
-                _ => null
-            } != TranslationStatus.NeedsReview)
+        if (resolved.Record?.DraftStatus != TranslationStatus.NeedsReview)
         {
             throw new ValidationException(new[]
             {
@@ -58,13 +71,7 @@ internal static class TranslationReviewValidation
             });
         }
 
-        var draftName = resolved.Kind switch
-        {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation!.DraftName,
-            TranslationReviewKind.Category => resolved.CategoryTranslation!.DraftName,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation!.DraftName,
-            _ => null
-        };
+        var draftName = resolved.Record?.DraftName;
 
         if (string.IsNullOrWhiteSpace(draftName))
         {
@@ -75,6 +82,21 @@ internal static class TranslationReviewValidation
         }
     }
 
+    internal static async Task EnsureTargetAvailableAsync(
+        IApplicationDbContext context, ResolvedTranslation resolved, CancellationToken cancellationToken,
+        string? expectedSourceLocale = null)
+    {
+        var locales = await TranslationReviewLoader.LoadAvailableLocalesAsync(
+            context, resolved.RestaurantId, cancellationToken);
+        var sourceLocale = resolved.SizeSourceLocale ?? locales.Primary;
+        if ((expectedSourceLocale is not null && expectedSourceLocale != sourceLocale) ||
+            resolved.LocaleCode == locales.Primary || resolved.LocaleCode == sourceLocale ||
+            !locales.Enabled.Contains(resolved.LocaleCode))
+        {
+            throw new ConflictException("This translation is no longer for an enabled target language.");
+        }
+    }
+
     public static void EnsureRetryAllowed(ResolvedTranslation resolved, bool hasFailedJob)
     {
         if (resolved.Job?.Status == TranslationJobStatus.Failed)
@@ -82,13 +104,7 @@ internal static class TranslationReviewValidation
             return;
         }
 
-        var draftStatus = resolved.Kind switch
-        {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus,
-            TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus,
-            _ => null
-        };
+        var draftStatus = resolved.Record?.DraftStatus;
 
         if (draftStatus != TranslationStatus.Failed && !hasFailedJob)
         {
@@ -101,24 +117,11 @@ internal static class TranslationReviewValidation
         }
     }
 
-    private static bool HasDraft(ResolvedTranslation resolved) =>
-        resolved.Kind switch
-        {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation?.DraftStatus is not null,
-            TranslationReviewKind.Category => resolved.CategoryTranslation?.DraftStatus is not null,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation?.DraftStatus is not null,
-            _ => false
-        };
+    private static bool HasDraft(ResolvedTranslation resolved) => resolved.Record?.DraftStatus is not null;
 
     private static bool IsStale(ResolvedTranslation resolved)
     {
-        var draftSourceVersion = resolved.Kind switch
-        {
-            TranslationReviewKind.Restaurant => resolved.RestaurantTranslation!.DraftSourceVersion,
-            TranslationReviewKind.Category => resolved.CategoryTranslation!.DraftSourceVersion,
-            TranslationReviewKind.MenuItem => resolved.MenuItemTranslation!.DraftSourceVersion,
-            _ => null
-        };
+        var draftSourceVersion = resolved.Record?.DraftSourceVersion;
 
         return draftSourceVersion.HasValue && draftSourceVersion.Value != resolved.ContentVersion;
     }

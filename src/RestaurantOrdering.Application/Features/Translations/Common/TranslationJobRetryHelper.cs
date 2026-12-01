@@ -20,20 +20,18 @@ internal static class TranslationJobRetryHelper
             .AsNoTracking()
             .SingleAsync(item => item.RestaurantId == resolved.RestaurantId, cancellationToken);
 
-        if (settings.DefaultLocale == resolved.LocaleCode ||
+        var sourceLocale = resolved.SizeSourceLocale ?? settings.DefaultLocale;
+        if (settings.DefaultLocale == resolved.LocaleCode || sourceLocale == resolved.LocaleCode ||
+            (resolved.SizeSourceLocale is not null && (settings.TranslationMode == TranslationMode.ManualOnly ||
+                !await context.RestaurantSupportedLocales.AnyAsync(locale => locale.RestaurantId == resolved.RestaurantId &&
+                    locale.LocaleCode == resolved.LocaleCode && locale.IsEnabled && locale.Locale.IsEnabled, cancellationToken))) ||
             await context.RestaurantSupportedLocales.AnyAsync(locale => locale.RestaurantId == resolved.RestaurantId &&
                 locale.LocaleCode == resolved.LocaleCode && !locale.IsEnabled, cancellationToken))
         {
             throw new ConflictException("The target language is no longer available for translation.");
         }
 
-        var entityType = resolved.Kind switch
-        {
-            TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
-            TranslationReviewKind.Category => TranslatableEntityType.Category,
-            TranslationReviewKind.MenuItem => TranslatableEntityType.MenuItem,
-            _ => throw new InvalidOperationException("Unknown translation review kind.")
-        };
+        var entityType = resolved.EntityType;
 
         var idempotencyKey = TranslationJobIdempotency.BuildKey(
             entityType,
@@ -51,7 +49,7 @@ internal static class TranslationJobRetryHelper
                 return;
             }
 
-            existingJob.SourceLocaleCode = settings.DefaultLocale;
+            existingJob.SourceLocaleCode = sourceLocale;
             TranslationJobLease.Clear(existingJob);
             existingJob.Status = TranslationJobStatus.Queued;
             existingJob.AttemptCount = 0;
@@ -67,7 +65,7 @@ internal static class TranslationJobRetryHelper
             EntityType = entityType,
             EntityId = resolved.EntityId,
             TargetLocaleCode = resolved.LocaleCode,
-            SourceLocaleCode = settings.DefaultLocale,
+            SourceLocaleCode = sourceLocale,
             SourceVersion = resolved.ContentVersion,
             Status = TranslationJobStatus.Queued,
             IdempotencyKey = idempotencyKey,

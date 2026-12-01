@@ -6,5 +6,6 @@ namespace RestaurantOrdering.Application.Features.Translations.Queries.GetTransl
 
 public sealed record GetTranslationByIdQuery(
     Guid RestaurantId,
-    Guid TranslationId)
+    Guid TranslationId,
+    bool IncludeSource = false)
     : IRequest<TranslationReviewDto>, IRestaurantDashboardScopedRequest;

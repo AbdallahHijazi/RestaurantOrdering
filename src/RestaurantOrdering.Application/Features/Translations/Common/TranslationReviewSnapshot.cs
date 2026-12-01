@@ -20,6 +20,12 @@ internal sealed class TranslationReviewSnapshot
     public string? PublishedName { get; init; }
     public string? PublishedDescription { get; init; }
     public string? PublishedAddress { get; init; }
+    public int? PublishedSourceVersion { get; init; }
+    public TranslationSource? PublishedSource { get; init; }
+    public bool HumanApproved { get; init; }
+    public string? ProcessingReason { get; init; }
+    public bool LocaleAvailable { get; set; } = true;
+    public bool IsPrimaryLocale { get; set; }
     public int? DraftSourceVersion { get; init; }
     public DateTime? UpdatedAt { get; init; }
     public bool HasFailedJobForCurrentVersion { get; init; }

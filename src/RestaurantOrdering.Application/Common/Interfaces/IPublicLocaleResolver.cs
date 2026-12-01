@@ -57,6 +57,12 @@ public interface IPublicLocaleResolver
         string? legacyNameEn,
         string? legacyDescriptionAr,
         string? legacyDescriptionEn);
+
+    string ResolveSizeName(
+        PublicMenuLocaleResolution menuLocale, string defaultLocale,
+        IReadOnlyCollection<PublicRestaurantSupportedLocale> supportedLocales,
+        IReadOnlyDictionary<string, PublicLocaleDefinitionInfo> localeDefinitions,
+        IReadOnlyDictionary<string, string> currentTranslations, string sourceLocale, string sourceName);
 }
 
 public sealed record PublicMenuLocaleResolution(

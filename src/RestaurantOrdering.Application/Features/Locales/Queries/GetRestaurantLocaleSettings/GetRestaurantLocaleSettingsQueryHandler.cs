@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Application.Common.Security;
+using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Application.Features.Locales.Common;
 using RestaurantOrdering.Application.Features.Locales.DTOs;
 using RestaurantOrdering.Domain.Enums;
@@ -15,15 +16,18 @@ public sealed class GetRestaurantLocaleSettingsQueryHandler
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly IRestaurantPermissionService _permissionService;
+    private readonly TranslationPublicationPolicy _publicationPolicy;
 
     public GetRestaurantLocaleSettingsQueryHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
-        IRestaurantPermissionService permissionService)
+        IRestaurantPermissionService permissionService,
+        TranslationPublicationPolicy publicationPolicy)
     {
         _context = context;
         _currentUserService = currentUserService;
         _permissionService = permissionService;
+        _publicationPolicy = publicationPolicy;
     }
 
     public async Task<RestaurantLocaleSettingsDto> Handle(
@@ -74,7 +78,8 @@ public sealed class GetRestaurantLocaleSettingsQueryHandler
             TranslationMode = TranslationModeParser.ToApiValue(settings.TranslationMode),
             SupportedLocales = supportedLocales.Select(item => item.ToSupportedDto()).ToList(),
             AvailableLocales = availableLocales.Select(item => item.ToSystemDto()).ToList(),
-            CanManageLocales = canManage
+            CanManageLocales = canManage,
+            ValidatedAutoPublishAvailable = _publicationPolicy.Enabled
         };
     }
 

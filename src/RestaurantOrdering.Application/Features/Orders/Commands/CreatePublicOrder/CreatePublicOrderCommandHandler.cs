@@ -108,7 +108,7 @@ public sealed class CreatePublicOrderCommandHandler
 
         var menuLocale = _publicLocaleResolver.ResolveMenuLocale(
             request.Locale,
-            localeContext.DefaultLocale,
+            localeContext.PublicDefaultLocale,
             localeContext.SupportedLocales,
             localeContext.LocaleDefinitions);
 
@@ -170,7 +170,7 @@ public sealed class CreatePublicOrderCommandHandler
 
             var localizedItem = _publicLocaleResolver.ResolveMenuItemContent(
                 menuLocale,
-                localeContext.DefaultLocale,
+                localeContext.PublicDefaultLocale,
                 localeContext.SupportedLocales,
                 localeContext.LocaleDefinitions,
                 PublicMenuTranslationLoader.GetMenuItemTranslations(menuItemTranslations, menuItem.Id),

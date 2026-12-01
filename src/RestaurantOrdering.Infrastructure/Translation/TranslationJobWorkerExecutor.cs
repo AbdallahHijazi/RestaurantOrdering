@@ -31,6 +31,22 @@ public sealed class TranslationJobWorkerExecutor : ITranslationJobWorkerExecutor
         }
 
         using var scope = _serviceScopeFactory.CreateScope();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<ILanguagePreparationScheduler>().ScheduleNextAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning("Language preparation scheduling will be retried ({ExceptionType}).", exception.GetType().Name);
+        }
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<AiBudgetManagement>().FlagAbandonedAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning("AI budget reconciliation scan will be retried ({ExceptionType}).", exception.GetType().Name);
+        }
         var dateTimeService = scope.ServiceProvider.GetRequiredService<IDateTimeService>();
 
         var processedCount = 0;

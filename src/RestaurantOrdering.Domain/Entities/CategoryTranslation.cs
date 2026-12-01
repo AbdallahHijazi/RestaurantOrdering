@@ -3,7 +3,7 @@ using RestaurantOrdering.Domain.Enums;
 
 namespace RestaurantOrdering.Domain.Entities;
 
-public class CategoryTranslation : AuditableEntity
+public class CategoryTranslation : AuditableEntity, ITranslationRecord
 {
     public Guid CategoryId { get; set; }
     public string LocaleCode { get; set; } = string.Empty;

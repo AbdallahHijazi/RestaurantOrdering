@@ -112,6 +112,22 @@ describe('RestaurantLocaleSettingsPanel', () => {
       '.locale-settings__mode-card',
     ) as HTMLElement;
     expect(manualCard.classList.contains('is-selected')).toBe(true);
+    expect(fixture.nativeElement.querySelector('input[value="ValidatedAutoPublish"]')).toBeNull();
+  });
+
+  it('offers validated publication only when the server enables it and saves that mode explicitly', () => {
+    const url = `${API_BASE_URL}/api/v1/admin/restaurants/${RESTAURANT_ID}/locales`;
+    const enabled = { ...LOCALE_SETTINGS_RESPONSE, validatedAutoPublishAvailable: true };
+    httpMock.expectOne(url).flush(enabled);
+    fixture.detectChanges();
+
+    const radio = fixture.nativeElement.querySelector('input[value="ValidatedAutoPublish"]') as HTMLInputElement;
+    radio.click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-testid="locale-settings-save"]') as HTMLButtonElement).click();
+    const request = httpMock.expectOne({ url, method: 'PUT' });
+    expect(request.request.body.translationMode).toBe('ValidatedAutoPublish');
+    request.flush({ ...enabled, translationMode: 'ValidatedAutoPublish' });
   });
 
   it('auto-enables default locale when changed and keeps default toggle disabled', () => {

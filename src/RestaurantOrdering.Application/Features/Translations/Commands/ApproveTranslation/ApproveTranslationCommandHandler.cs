@@ -49,7 +49,19 @@ public sealed class ApproveTranslationCommandHandler
                 request.TranslationId,
                 cancellationToken);
 
-            TranslationReviewValidation.EnsureApprovable(resolved, request.ExpectedUpdatedAt, request.ExpectedSourceVersion);
+            var guardSource = request.ExpectedSourceLocale is not null;
+            if (guardSource && (!request.ExpectedSourceVersion.HasValue || !request.ExpectedUpdatedAt.HasValue))
+            {
+                throw new ConflictException("Reload the source and the translation before approving.");
+            }
+            TranslationReviewValidation.EnsureApprovable(
+                resolved, request.ExpectedUpdatedAt, request.ExpectedSourceVersion, guardSource);
+            if (guardSource ||
+                TranslationReviewMappings.RequiresApprovalGuard(resolved.ToSnapshot(hasFailedJobForCurrentVersion: false)))
+            {
+                await TranslationReviewValidation.EnsureTargetAvailableAsync(
+                    _context, resolved, cancellationToken, request.ExpectedSourceLocale);
+            }
 
             var approvedAt = _dateTimeService.UtcNow;
             TranslationReviewMutations.ApplyApproval(resolved, userId, approvedAt);
@@ -67,7 +79,7 @@ public sealed class ApproveTranslationCommandHandler
             var hasFailedJob = await TranslationReviewLoader.HasFailedJobForCurrentVersionAsync(
                 _context,
                 resolved.RestaurantId,
-                ToEntityType(resolved.Kind),
+                resolved.EntityType,
                 resolved.EntityId,
                 resolved.LocaleCode,
                 resolved.ContentVersion,
@@ -80,13 +92,4 @@ public sealed class ApproveTranslationCommandHandler
             throw new NotFoundException("Translation", request.TranslationId);
         }
     }
-
-    private static TranslatableEntityType ToEntityType(TranslationReviewKind kind) =>
-        kind switch
-        {
-            TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
-            TranslationReviewKind.Category => TranslatableEntityType.Category,
-            TranslationReviewKind.MenuItem => TranslatableEntityType.MenuItem,
-            _ => throw new InvalidOperationException("Unknown translation review kind.")
-        };
 }

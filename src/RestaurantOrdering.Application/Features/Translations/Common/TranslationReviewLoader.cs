@@ -1,4 +1,5 @@
 using RestaurantOrdering.Application.Common.Localization;
+using RestaurantOrdering.Application.Common.Translation;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Domain.Entities;
@@ -10,7 +11,8 @@ internal enum TranslationReviewKind
 {
     Restaurant,
     Category,
-    MenuItem
+    MenuItem,
+    MenuItemSize
 }
 
 internal sealed class ResolvedTranslation
@@ -26,6 +28,26 @@ internal sealed class ResolvedTranslation
     public RestaurantTranslation? RestaurantTranslation { get; init; }
     public CategoryTranslation? CategoryTranslation { get; init; }
     public MenuItemTranslation? MenuItemTranslation { get; init; }
+    public MenuItemSizeTranslation? MenuItemSizeTranslation { get; init; }
+    public string? SizeSourceLocale { get; init; }
+
+    public TranslatableEntityType EntityType => Kind switch
+    {
+        TranslationReviewKind.Restaurant => TranslatableEntityType.Restaurant,
+        TranslationReviewKind.Category => TranslatableEntityType.Category,
+        TranslationReviewKind.MenuItem => TranslatableEntityType.MenuItem,
+        TranslationReviewKind.MenuItemSize => TranslatableEntityType.MenuItemSize,
+        _ => throw new InvalidOperationException("Unknown translation kind.")
+    };
+
+    public ITranslationRecord? Record => Kind switch
+    {
+        TranslationReviewKind.Restaurant => RestaurantTranslation,
+        TranslationReviewKind.Category => CategoryTranslation,
+        TranslationReviewKind.MenuItem => MenuItemTranslation,
+        TranslationReviewKind.MenuItemSize => MenuItemSizeTranslation,
+        _ => throw new InvalidOperationException("Unknown translation kind.")
+    };
 
     public TranslationReviewSnapshot ToSnapshot(bool hasFailedJobForCurrentVersion) =>
         Job is not null ? new TranslationReviewSnapshot
@@ -38,6 +60,7 @@ internal sealed class ResolvedTranslation
             EntityDisplayName = EntityDisplayName,
             ContentVersion = ContentVersion,
             DraftStatus = Job.Status == TranslationJobStatus.Failed ? TranslationStatus.Failed : TranslationStatus.Pending,
+            ProcessingReason = Job.LastError,
             UpdatedAt = Job.CompletedAt ?? Job.CreatedAt,
             HasFailedJobForCurrentVersion = Job.Status == TranslationJobStatus.Failed,
             IsJobOnly = true
@@ -45,7 +68,6 @@ internal sealed class ResolvedTranslation
         Kind switch
         {
             TranslationReviewKind.Restaurant => CreateSnapshot(
-                TranslationReviewKind.Restaurant,
                 RestaurantTranslation!,
                 EntityId,
                 RestaurantId,
@@ -53,7 +75,6 @@ internal sealed class ResolvedTranslation
                 EntityDisplayName,
                 hasFailedJobForCurrentVersion),
             TranslationReviewKind.Category => CreateSnapshot(
-                TranslationReviewKind.Category,
                 CategoryTranslation!,
                 EntityId,
                 RestaurantId,
@@ -61,18 +82,32 @@ internal sealed class ResolvedTranslation
                 EntityDisplayName,
                 hasFailedJobForCurrentVersion),
             TranslationReviewKind.MenuItem => CreateSnapshot(
-                TranslationReviewKind.MenuItem,
                 MenuItemTranslation!,
                 EntityId,
                 RestaurantId,
                 ContentVersion,
                 EntityDisplayName,
                 hasFailedJobForCurrentVersion),
+            TranslationReviewKind.MenuItemSize => CreateSizeSnapshot(
+                MenuItemSizeTranslation!, EntityId, RestaurantId, ContentVersion, EntityDisplayName,
+                hasFailedJobForCurrentVersion),
             _ => throw new InvalidOperationException("Unknown translation review kind.")
         };
 
-    private static TranslationReviewSnapshot CreateSnapshot(
-        TranslationReviewKind kind,
+    internal static TranslationReviewSnapshot CreateSizeSnapshot(
+        MenuItemSizeTranslation translation, Guid entityId, Guid restaurantId, int version, string name, bool failed) =>
+        new()
+        {
+            TranslationId = translation.Id, EntityType = TranslatableEntityType.MenuItemSize, EntityId = entityId,
+            RestaurantId = restaurantId, LocaleCode = translation.LocaleCode, EntityDisplayName = name,
+            ContentVersion = version, DraftStatus = translation.DraftStatus, DraftSource = translation.DraftSource,
+            DraftName = translation.DraftName, PublishedName = translation.Name, PublishedSourceVersion = translation.PublishedSourceVersion,
+            PublishedSource = translation.PublishedSource, HumanApproved = translation.ApprovedByUserId.HasValue,
+            ProcessingReason = translation.DraftLastError, DraftSourceVersion = translation.DraftSourceVersion,
+            UpdatedAt = translation.UpdatedAt ?? translation.CreatedAt, HasFailedJobForCurrentVersion = failed
+        };
+
+    internal static TranslationReviewSnapshot CreateSnapshot(
         RestaurantTranslation translation,
         Guid entityId,
         Guid restaurantId,
@@ -96,13 +131,16 @@ internal sealed class ResolvedTranslation
             PublishedName = translation.Name,
             PublishedDescription = translation.Description,
             PublishedAddress = translation.Address,
+            PublishedSourceVersion = translation.PublishedSourceVersion,
+            PublishedSource = translation.PublishedSource,
+            HumanApproved = translation.ApprovedByUserId.HasValue,
+            ProcessingReason = translation.DraftLastError,
             DraftSourceVersion = translation.DraftSourceVersion,
             UpdatedAt = translation.UpdatedAt ?? translation.CreatedAt,
             HasFailedJobForCurrentVersion = hasFailedJob
         };
 
-    private static TranslationReviewSnapshot CreateSnapshot(
-        TranslationReviewKind kind,
+    internal static TranslationReviewSnapshot CreateSnapshot(
         CategoryTranslation translation,
         Guid entityId,
         Guid restaurantId,
@@ -124,13 +162,16 @@ internal sealed class ResolvedTranslation
             DraftDescription = translation.DraftDescription,
             PublishedName = translation.Name,
             PublishedDescription = translation.Description,
+            PublishedSourceVersion = translation.PublishedSourceVersion,
+            PublishedSource = translation.PublishedSource,
+            HumanApproved = translation.ApprovedByUserId.HasValue,
+            ProcessingReason = translation.DraftLastError,
             DraftSourceVersion = translation.DraftSourceVersion,
             UpdatedAt = translation.UpdatedAt ?? translation.CreatedAt,
             HasFailedJobForCurrentVersion = hasFailedJob
         };
 
-    private static TranslationReviewSnapshot CreateSnapshot(
-        TranslationReviewKind kind,
+    internal static TranslationReviewSnapshot CreateSnapshot(
         MenuItemTranslation translation,
         Guid entityId,
         Guid restaurantId,
@@ -152,6 +193,10 @@ internal sealed class ResolvedTranslation
             DraftDescription = translation.DraftDescription,
             PublishedName = translation.Name,
             PublishedDescription = translation.Description,
+            PublishedSourceVersion = translation.PublishedSourceVersion,
+            PublishedSource = translation.PublishedSource,
+            HumanApproved = translation.ApprovedByUserId.HasValue,
+            ProcessingReason = translation.DraftLastError,
             DraftSourceVersion = translation.DraftSourceVersion,
             UpdatedAt = translation.UpdatedAt ?? translation.CreatedAt,
             HasFailedJobForCurrentVersion = hasFailedJob
@@ -242,11 +287,32 @@ internal static class TranslationReviewLoader
             };
         }
 
-        var failedJob = await context.TranslationJobs
+        var sizeTranslation = await context.MenuItemSizeTranslations.Include(row => row.SizeLabel)
+            .SingleOrDefaultAsync(row => row.Id == translationId && !row.SizeLabel.IsRetired &&
+                row.SizeLabel.MenuItem.RestaurantId == restaurantId && row.SizeLabel.MenuItem.UsesSizes &&
+                !row.SizeLabel.MenuItem.IsDeleted, cancellationToken);
+        if (sizeTranslation is not null)
+        {
+            return new ResolvedTranslation
+            {
+                Kind = TranslationReviewKind.MenuItemSize,
+                TranslationId = sizeTranslation.Id,
+                RestaurantId = restaurantId,
+                EntityId = sizeTranslation.MenuItemSizeLabelId,
+                LocaleCode = sizeTranslation.LocaleCode,
+                ContentVersion = sizeTranslation.SizeLabel.ContentVersion,
+                EntityDisplayName = sizeTranslation.SizeLabel.Name,
+                SizeSourceLocale = sizeTranslation.SizeLabel.SourceLocaleCode,
+                MenuItemSizeTranslation = sizeTranslation
+            };
+        }
+
+        var reviewJob = await context.TranslationJobs
             .Where(job => job.RestaurantId == restaurantId && job.Id == translationId &&
-                          job.Status == TranslationJobStatus.Failed)
+                          (job.Status == TranslationJobStatus.Failed ||
+                           job.Status == TranslationJobStatus.Running || job.Status == TranslationJobStatus.Queued))
             .SingleOrDefaultAsync(cancellationToken);
-        if (failedJob is not null && await ResolveJobAsync(context, failedJob, primaryLocale, cancellationToken) is { } resolved)
+        if (reviewJob is not null && await ResolveJobAsync(context, reviewJob, primaryLocale, cancellationToken) is { } resolved)
         {
             return resolved;
         }
@@ -258,6 +324,7 @@ internal static class TranslationReviewLoader
         IApplicationDbContext context, TranslationJob job, string primaryLocale, CancellationToken cancellationToken)
     {
         string? name;
+        string? sizeSourceLocale = null;
         switch (job.EntityType)
         {
             case TranslatableEntityType.Restaurant:
@@ -284,18 +351,35 @@ internal static class TranslationReviewLoader
                 name = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
                     context, menuItem, primaryLocale, cancellationToken)).Name;
                 break;
+            case TranslatableEntityType.MenuItemSize:
+                var size = await MenuItemSizeLocalization.Active(context, job.RestaurantId).AsNoTracking()
+                    .SingleOrDefaultAsync(row => row.Id == job.EntityId && row.ContentVersion == job.SourceVersion,
+                        cancellationToken);
+                if (size is null) return null;
+                name = size.Name;
+                sizeSourceLocale = size.SourceLocaleCode;
+                break;
             default:
                 return null;
         }
 
         return new ResolvedTranslation
         {
+            Kind = job.EntityType switch
+            {
+                TranslatableEntityType.Restaurant => TranslationReviewKind.Restaurant,
+                TranslatableEntityType.Category => TranslationReviewKind.Category,
+                TranslatableEntityType.MenuItem => TranslationReviewKind.MenuItem,
+                TranslatableEntityType.MenuItemSize => TranslationReviewKind.MenuItemSize,
+                _ => throw new InvalidOperationException("Unknown translation kind.")
+            },
             TranslationId = job.Id,
             RestaurantId = job.RestaurantId,
             EntityId = job.EntityId,
             LocaleCode = job.TargetLocaleCode,
             ContentVersion = job.SourceVersion,
             EntityDisplayName = name ?? string.Empty,
+            SizeSourceLocale = sizeSourceLocale,
             Job = job
         };
     }
@@ -325,24 +409,55 @@ internal static class TranslationReviewLoader
             snapshots.AddRange(await LoadMenuItemSnapshotsAsync(context, restaurantId, locale, status, cancellationToken));
         }
 
-        if (status is null or TranslationStatus.Failed)
+        if (entityType == TranslatableEntityType.MenuItemSize)
+        {
+            var sizes = context.MenuItemSizeTranslations.AsNoTracking().Include(row => row.SizeLabel)
+                .Where(row => row.SizeLabel.MenuItem.RestaurantId == restaurantId && row.SizeLabel.MenuItem.UsesSizes &&
+                    !row.SizeLabel.MenuItem.IsDeleted && !row.SizeLabel.IsRetired);
+            if (!string.IsNullOrWhiteSpace(locale))
+            {
+                sizes = sizes.Where(row => row.LocaleCode == locale.Trim());
+            }
+            sizes = status switch
+            {
+                null => sizes.Where(row => row.DraftStatus == TranslationStatus.NeedsReview || row.DraftStatus == TranslationStatus.Failed),
+                TranslationStatus.Approved => sizes.Where(row => row.PublishedSourceVersion != null && row.Name != null),
+                _ => sizes.Where(row => row.DraftStatus == status)
+            };
+            snapshots.AddRange((await sizes.ToListAsync(cancellationToken)).Select(row =>
+                ResolvedTranslation.CreateSizeSnapshot(row, row.MenuItemSizeLabelId, restaurantId,
+                    row.SizeLabel.ContentVersion, row.SizeLabel.Name, failed: false)));
+        }
+
+        if (status is null or TranslationStatus.Failed or TranslationStatus.Pending)
         {
             var primaryLocale = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
             var visible = snapshots.Select(item => (item.EntityType, item.EntityId, item.LocaleCode)).ToHashSet();
-            var failedJobs = await context.TranslationJobs.AsNoTracking()
-                .Where(job => job.RestaurantId == restaurantId && job.Status == TranslationJobStatus.Failed &&
+            var jobs = await context.TranslationJobs.AsNoTracking()
+                .Where(job => job.RestaurantId == restaurantId &&
+                    (status == TranslationStatus.Pending
+                        ? (job.Status == TranslationJobStatus.Queued || job.Status == TranslationJobStatus.Running) &&
+                          job.SourceLocaleCode == primaryLocale
+                        : job.Status == TranslationJobStatus.Failed) &&
                     (entityType == null || job.EntityType == entityType) &&
                     (locale == null || job.TargetLocaleCode == locale))
                 .ToListAsync(cancellationToken);
 
-            foreach (var job in failedJobs)
+            foreach (var job in jobs)
             {
                 if (!visible.Contains((job.EntityType, job.EntityId, job.TargetLocaleCode)) &&
                     await ResolveJobAsync(context, job, primaryLocale, cancellationToken) is { } resolved)
                 {
-                    snapshots.Add(resolved.ToSnapshot(hasFailedJobForCurrentVersion: true));
+                    snapshots.Add(resolved.ToSnapshot(hasFailedJobForCurrentVersion: job.Status == TranslationJobStatus.Failed));
                 }
             }
+        }
+
+        var locales = await LoadAvailableLocalesAsync(context, restaurantId, cancellationToken);
+        foreach (var snapshot in snapshots)
+        {
+            snapshot.LocaleAvailable = locales.Enabled.Contains(snapshot.LocaleCode);
+            snapshot.IsPrimaryLocale = snapshot.LocaleCode == locales.Primary;
         }
 
         return snapshots
@@ -350,6 +465,17 @@ internal static class TranslationReviewLoader
             .ThenBy(item => item.EntityType)
             .ThenBy(item => item.EntityDisplayName)
             .ToList();
+    }
+
+    public static async Task<(string Primary, HashSet<string> Enabled)> LoadAvailableLocalesAsync(
+        IApplicationDbContext context, Guid restaurantId, CancellationToken cancellationToken)
+    {
+        var enabled = await context.RestaurantSupportedLocales.AsNoTracking()
+            .Where(locale => locale.RestaurantId == restaurantId && locale.IsEnabled && locale.Locale.IsEnabled)
+            .Select(locale => locale.LocaleCode).ToListAsync(cancellationToken);
+        var primary = await GetPrimaryLocaleAsync(context, restaurantId, cancellationToken);
+        enabled.Add(primary);
+        return (primary, enabled.ToHashSet(StringComparer.Ordinal));
     }
 
     public static async Task<bool> HasFailedJobForCurrentVersionAsync(
@@ -379,10 +505,8 @@ internal static class TranslationReviewLoader
         var query = context.RestaurantTranslations
             .AsNoTracking()
             .Include(item => item.Restaurant)
-            .Where(item => item.RestaurantId == restaurantId && !item.Restaurant.IsDeleted)
-            .Where(item => item.DraftStatus != null);
+            .Where(item => item.RestaurantId == restaurantId && !item.Restaurant.IsDeleted);
 
-        query = ApplyReviewQueueFilter(query);
         query = ApplyLocaleFilter(query, locale);
         query = ApplyStatusFilter(query, status);
 
@@ -400,28 +524,10 @@ internal static class TranslationReviewLoader
                 row.Restaurant.ContentVersion,
                 cancellationToken);
 
-            snapshots.Add(new TranslationReviewSnapshot
-            {
-                TranslationId = row.Id,
-                EntityType = TranslatableEntityType.Restaurant,
-                EntityId = row.RestaurantId,
-                RestaurantId = row.RestaurantId,
-                LocaleCode = row.LocaleCode,
-                EntityDisplayName = (await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
-                    context, row.Restaurant, primaryLocale, cancellationToken)).Name ?? row.Restaurant.NameAr,
-                ContentVersion = row.Restaurant.ContentVersion,
-                DraftStatus = row.DraftStatus,
-                DraftSource = row.DraftSource,
-                DraftName = row.DraftName,
-                DraftDescription = row.DraftDescription,
-                DraftAddress = row.DraftAddress,
-                PublishedName = row.Name,
-                PublishedDescription = row.Description,
-                PublishedAddress = row.Address,
-                DraftSourceVersion = row.DraftSourceVersion,
-                UpdatedAt = row.UpdatedAt ?? row.CreatedAt,
-                HasFailedJobForCurrentVersion = hasFailedJob
-            });
+            var name = (await PrimaryLocaleContentVersion.GetRestaurantContentAsync(
+                context, row.Restaurant, primaryLocale, cancellationToken)).Name ?? row.Restaurant.NameAr;
+            snapshots.Add(ResolvedTranslation.CreateSnapshot(
+                row, row.RestaurantId, restaurantId, row.Restaurant.ContentVersion, name, hasFailedJob));
         }
 
         return snapshots;
@@ -438,10 +544,8 @@ internal static class TranslationReviewLoader
         var query = context.CategoryTranslations
             .AsNoTracking()
             .Include(item => item.Category)
-            .Where(item => item.Category.RestaurantId == restaurantId && !item.Category.IsDeleted)
-            .Where(item => item.DraftStatus != null);
+            .Where(item => item.Category.RestaurantId == restaurantId && !item.Category.IsDeleted);
 
-        query = ApplyReviewQueueFilter(query);
         query = ApplyLocaleFilter(query, locale);
         query = ApplyStatusFilter(query, status);
 
@@ -459,26 +563,10 @@ internal static class TranslationReviewLoader
                 row.Category.ContentVersion,
                 cancellationToken);
 
-            snapshots.Add(new TranslationReviewSnapshot
-            {
-                TranslationId = row.Id,
-                EntityType = TranslatableEntityType.Category,
-                EntityId = row.CategoryId,
-                RestaurantId = row.Category.RestaurantId,
-                LocaleCode = row.LocaleCode,
-                EntityDisplayName = (await PrimaryLocaleContentVersion.GetCategoryContentAsync(
-                    context, row.Category, primaryLocale, cancellationToken)).Name ?? row.Category.NameAr,
-                ContentVersion = row.Category.ContentVersion,
-                DraftStatus = row.DraftStatus,
-                DraftSource = row.DraftSource,
-                DraftName = row.DraftName,
-                DraftDescription = row.DraftDescription,
-                PublishedName = row.Name,
-                PublishedDescription = row.Description,
-                DraftSourceVersion = row.DraftSourceVersion,
-                UpdatedAt = row.UpdatedAt ?? row.CreatedAt,
-                HasFailedJobForCurrentVersion = hasFailedJob
-            });
+            var name = (await PrimaryLocaleContentVersion.GetCategoryContentAsync(
+                context, row.Category, primaryLocale, cancellationToken)).Name ?? row.Category.NameAr;
+            snapshots.Add(ResolvedTranslation.CreateSnapshot(
+                row, row.CategoryId, restaurantId, row.Category.ContentVersion, name, hasFailedJob));
         }
 
         return snapshots;
@@ -495,10 +583,8 @@ internal static class TranslationReviewLoader
         var query = context.MenuItemTranslations
             .AsNoTracking()
             .Include(item => item.MenuItem)
-            .Where(item => item.MenuItem.RestaurantId == restaurantId && !item.MenuItem.IsDeleted)
-            .Where(item => item.DraftStatus != null);
+            .Where(item => item.MenuItem.RestaurantId == restaurantId && !item.MenuItem.IsDeleted);
 
-        query = ApplyReviewQueueFilter(query);
         query = ApplyLocaleFilter(query, locale);
         query = ApplyStatusFilter(query, status);
 
@@ -516,26 +602,10 @@ internal static class TranslationReviewLoader
                 row.MenuItem.ContentVersion,
                 cancellationToken);
 
-            snapshots.Add(new TranslationReviewSnapshot
-            {
-                TranslationId = row.Id,
-                EntityType = TranslatableEntityType.MenuItem,
-                EntityId = row.MenuItemId,
-                RestaurantId = row.MenuItem.RestaurantId,
-                LocaleCode = row.LocaleCode,
-                EntityDisplayName = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
-                    context, row.MenuItem, primaryLocale, cancellationToken)).Name ?? row.MenuItem.NameAr,
-                ContentVersion = row.MenuItem.ContentVersion,
-                DraftStatus = row.DraftStatus,
-                DraftSource = row.DraftSource,
-                DraftName = row.DraftName,
-                DraftDescription = row.DraftDescription,
-                PublishedName = row.Name,
-                PublishedDescription = row.Description,
-                DraftSourceVersion = row.DraftSourceVersion,
-                UpdatedAt = row.UpdatedAt ?? row.CreatedAt,
-                HasFailedJobForCurrentVersion = hasFailedJob
-            });
+            var name = (await PrimaryLocaleContentVersion.GetMenuItemContentAsync(
+                context, row.MenuItem, primaryLocale, cancellationToken)).Name ?? row.MenuItem.NameAr;
+            snapshots.Add(ResolvedTranslation.CreateSnapshot(
+                row, row.MenuItemId, restaurantId, row.MenuItem.ContentVersion, name, hasFailedJob));
         }
 
         return snapshots;
@@ -545,21 +615,6 @@ internal static class TranslationReviewLoader
         IApplicationDbContext context, Guid restaurantId, CancellationToken cancellationToken) =>
         await context.RestaurantSettings.Where(settings => settings.RestaurantId == restaurantId)
             .Select(settings => settings.DefaultLocale).SingleOrDefaultAsync(cancellationToken) ?? "ar";
-
-    private static IQueryable<RestaurantTranslation> ApplyReviewQueueFilter(IQueryable<RestaurantTranslation> query) =>
-        query.Where(item =>
-            item.DraftStatus == TranslationStatus.NeedsReview
-            || item.DraftStatus == TranslationStatus.Failed);
-
-    private static IQueryable<CategoryTranslation> ApplyReviewQueueFilter(IQueryable<CategoryTranslation> query) =>
-        query.Where(item =>
-            item.DraftStatus == TranslationStatus.NeedsReview
-            || item.DraftStatus == TranslationStatus.Failed);
-
-    private static IQueryable<MenuItemTranslation> ApplyReviewQueueFilter(IQueryable<MenuItemTranslation> query) =>
-        query.Where(item =>
-            item.DraftStatus == TranslationStatus.NeedsReview
-            || item.DraftStatus == TranslationStatus.Failed);
 
     private static IQueryable<RestaurantTranslation> ApplyLocaleFilter(
         IQueryable<RestaurantTranslation> query,
@@ -585,17 +640,35 @@ internal static class TranslationReviewLoader
     private static IQueryable<RestaurantTranslation> ApplyStatusFilter(
         IQueryable<RestaurantTranslation> query,
         TranslationStatus? status) =>
-        status is null ? query : query.Where(item => item.DraftStatus == status);
+        status switch
+        {
+            null => query.Where(item => item.DraftStatus == TranslationStatus.NeedsReview ||
+                item.DraftStatus == TranslationStatus.Failed),
+            TranslationStatus.Approved => query.Where(item => item.PublishedSourceVersion != null && item.Name != null),
+            _ => query.Where(item => item.DraftStatus == status)
+        };
 
     private static IQueryable<CategoryTranslation> ApplyStatusFilter(
         IQueryable<CategoryTranslation> query,
         TranslationStatus? status) =>
-        status is null ? query : query.Where(item => item.DraftStatus == status);
+        status switch
+        {
+            null => query.Where(item => item.DraftStatus == TranslationStatus.NeedsReview ||
+                item.DraftStatus == TranslationStatus.Failed),
+            TranslationStatus.Approved => query.Where(item => item.PublishedSourceVersion != null && item.Name != null),
+            _ => query.Where(item => item.DraftStatus == status)
+        };
 
     private static IQueryable<MenuItemTranslation> ApplyStatusFilter(
         IQueryable<MenuItemTranslation> query,
         TranslationStatus? status) =>
-        status is null ? query : query.Where(item => item.DraftStatus == status);
+        status switch
+        {
+            null => query.Where(item => item.DraftStatus == TranslationStatus.NeedsReview ||
+                item.DraftStatus == TranslationStatus.Failed),
+            TranslationStatus.Approved => query.Where(item => item.PublishedSourceVersion != null && item.Name != null),
+            _ => query.Where(item => item.DraftStatus == status)
+        };
 }
 
 internal sealed class TranslationReviewNotFoundException : Exception;

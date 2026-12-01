@@ -7,4 +7,5 @@ public sealed record TranslationProviderResult(
     string? ErrorCode,
     string? ErrorMessage,
     bool IsRetryable = true,
-    TimeSpan? RetryAfter = null);
+    TimeSpan? RetryAfter = null,
+    TranslationAssessment? Assessment = null);

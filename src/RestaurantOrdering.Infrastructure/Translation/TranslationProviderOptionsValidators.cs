@@ -8,13 +8,39 @@ internal sealed class TranslationProviderOptionsValidator : IValidateOptions<Tra
     {
         if (string.IsNullOrWhiteSpace(options.Provider)
             || string.Equals(options.Provider, TranslationProviderNames.NoOp, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(options.Provider, TranslationProviderNames.AzureTranslator, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(options.Provider, TranslationProviderNames.AzureTranslator, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(options.Provider, TranslationProviderNames.OpenAi, StringComparison.OrdinalIgnoreCase))
         {
             return ValidateOptionsResult.Success;
         }
 
-        return ValidateOptionsResult.Fail(
-            $"TranslationProvider:Provider '{options.Provider}' is not supported. Use '{TranslationProviderNames.NoOp}' or '{TranslationProviderNames.AzureTranslator}'.");
+        return ValidateOptionsResult.Fail("TranslationProvider:Provider must be NoOp, AzureTranslator or OpenAI.");
+    }
+}
+
+internal sealed class OpenAiTranslationOptionsValidator(
+    IOptions<TranslationProviderOptions> provider, IOptions<TranslationWorkerOptions> worker)
+    : IValidateOptions<OpenAiTranslationOptions>
+{
+    public ValidateOptionsResult Validate(string? name, OpenAiTranslationOptions options)
+    {
+        if (!string.Equals(provider.Value.Provider, TranslationProviderNames.OpenAi, StringComparison.OrdinalIgnoreCase))
+        {
+            return ValidateOptionsResult.Success;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.ApiKey) || OpenAiUsageMetadata.Identifier(options.Model) is null ||
+            options.ApiKey.Any(char.IsControl))
+        {
+            return ValidateOptionsResult.Fail("TranslationProvider:OpenAI requires a server-side API key and model identifier.");
+        }
+
+        return options.TimeoutSeconds is >= 1 and <= 90 &&
+            options.TimeoutSeconds < worker.Value.LeaseDurationSeconds &&
+            options.MaxOutputTokens is >= 256 and <= 4096 &&
+            options.AssessmentMaxOutputTokens is null or (>= 256 and <= 4096)
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail("TranslationProvider:OpenAI requires a timeout below the worker lease and output tokens between 256 and 4096.");
     }
 }
 

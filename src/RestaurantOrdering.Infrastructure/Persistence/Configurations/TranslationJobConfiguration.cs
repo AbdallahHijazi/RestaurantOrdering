@@ -62,6 +62,8 @@ public class TranslationJobConfiguration : IEntityTypeConfiguration<TranslationJ
         builder.HasIndex(j => new { j.Status, j.NextAttemptAt });
 
         builder.HasIndex(j => new { j.Status, j.LeaseExpiresAt });
+        builder.HasIndex(j => new { j.BudgetDeferred, j.RestaurantId, j.NextAttemptAt })
+            .HasFilter("[BudgetDeferred] = 1");
 
         builder.HasOne(j => j.Restaurant)
             .WithMany()

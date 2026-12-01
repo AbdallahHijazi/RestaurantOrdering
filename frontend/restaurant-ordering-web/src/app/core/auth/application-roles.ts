@@ -2,15 +2,25 @@ export const ApplicationRoles = {
   RestaurantOwner: 'RestaurantOwner',
   RestaurantManager: 'RestaurantManager',
   KitchenManager: 'KitchenManager',
+  PlatformAiUsageReader: 'PlatformAiUsageReader',
+  PlatformAiBudgetAdministrator: 'PlatformAiBudgetAdministrator',
+  PlatformAiBudgetReconciler: 'PlatformAiBudgetReconciler',
 } as const;
 
 export type ApplicationRole =
   (typeof ApplicationRoles)[keyof typeof ApplicationRoles];
 
+export const platformAiRoles = [
+  ApplicationRoles.PlatformAiUsageReader,
+  ApplicationRoles.PlatformAiBudgetAdministrator,
+  ApplicationRoles.PlatformAiBudgetReconciler,
+] as const;
+
 export const SUPPORTED_APPLICATION_ROLES: readonly ApplicationRole[] = [
   ApplicationRoles.RestaurantOwner,
   ApplicationRoles.RestaurantManager,
   ApplicationRoles.KitchenManager,
+  ...platformAiRoles,
 ];
 
 export function isApplicationRole(value: string): value is ApplicationRole {
@@ -35,6 +45,10 @@ export function getDefaultRouteForRole(role: ApplicationRole): string {
     case ApplicationRoles.RestaurantOwner:
     case ApplicationRoles.RestaurantManager:
       return '/admin/dashboard';
+    case ApplicationRoles.PlatformAiUsageReader:
+    case ApplicationRoles.PlatformAiBudgetAdministrator:
+    case ApplicationRoles.PlatformAiBudgetReconciler:
+      return '/platform/ai-operations';
     default:
       return '/login';
   }

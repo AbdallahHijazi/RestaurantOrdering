@@ -57,17 +57,19 @@ public static class RestaurantMappings
         string? logoUrl = null,
         string? coverImageUrl = null,
         RestaurantTranslation? arTranslation = null,
-        RestaurantTranslation? enTranslation = null) => new()
+        RestaurantTranslation? enTranslation = null,
+        bool exposeArabic = true,
+        bool exposeEnglish = true) => new()
     {
         Id = restaurant.Id,
         Slug = restaurant.Slug,
-        NameAr = PublishedTranslationDualRead.ResolveRequired(
+        NameAr = !exposeArabic ? PublicLocaleResolver.MissingName : PublishedTranslationDualRead.ResolveRequired(
             arTranslation?.Name, arTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.NameAr),
-        NameEn = PublishedTranslationDualRead.ResolveOptional(
+        NameEn = !exposeEnglish ? null : PublishedTranslationDualRead.ResolveOptional(
             enTranslation?.Name, enTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.NameEn),
-        DescriptionAr = PublishedTranslationDualRead.ResolveOptional(
+        DescriptionAr = !exposeArabic ? null : PublishedTranslationDualRead.ResolveOptional(
             arTranslation?.Description, arTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.DescriptionAr),
-        DescriptionEn = PublishedTranslationDualRead.ResolveOptional(
+        DescriptionEn = !exposeEnglish ? null : PublishedTranslationDualRead.ResolveOptional(
             enTranslation?.Description, enTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.DescriptionEn),
         LogoFileId = restaurant.LogoFileId,
         LogoUrl = logoUrl,
@@ -75,9 +77,9 @@ public static class RestaurantMappings
         AccentColor = restaurant.AccentColor,
         PhoneNumber = restaurant.PhoneNumber,
         WhatsAppNumber = restaurant.WhatsAppNumber,
-        AddressAr = PublishedTranslationDualRead.ResolveOptional(
+        AddressAr = !exposeArabic ? null : PublishedTranslationDualRead.ResolveOptional(
             arTranslation?.Address, arTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.AddressAr),
-        AddressEn = PublishedTranslationDualRead.ResolveOptional(
+        AddressEn = !exposeEnglish ? null : PublishedTranslationDualRead.ResolveOptional(
             enTranslation?.Address, enTranslation?.PublishedSourceVersion, restaurant.ContentVersion, restaurant.AddressEn),
         Latitude = restaurant.Latitude,
         Longitude = restaurant.Longitude

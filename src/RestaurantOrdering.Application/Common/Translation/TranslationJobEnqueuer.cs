@@ -35,12 +35,23 @@ public sealed class TranslationJobEnqueuer : ITranslationJobEnqueuer
         }
 
         var sourceLocale = settings.DefaultLocale;
-        var targetLocales = await _context.RestaurantSupportedLocales
+        var targetLocaleQuery = _context.RestaurantSupportedLocales
             .AsNoTracking()
             .Where(item =>
                 item.RestaurantId == restaurantId
                 && item.IsEnabled
-                && item.LocaleCode != sourceLocale)
+                && item.IsPubliclyActive
+                && item.LocaleCode != sourceLocale);
+        if (entityType == TranslatableEntityType.MenuItemSize)
+        {
+            targetLocaleQuery = targetLocaleQuery.Where(item => item.Locale.IsEnabled &&
+                !_context.MenuItemSizeTranslations.Any(row =>
+                    row.MenuItemSizeLabelId == entityId && row.LocaleCode == item.LocaleCode &&
+                    ((row.PublishedSourceVersion == contentVersion && row.Name != null && row.Name.Trim() != "") ||
+                        row.DraftSource == TranslationSource.Manual || row.DraftSource == TranslationSource.ManualOverride)));
+        }
+
+        var targetLocales = await targetLocaleQuery
             .OrderBy(item => item.SortOrder)
             .Select(item => item.LocaleCode)
             .ToListAsync(cancellationToken);

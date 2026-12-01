@@ -39,14 +39,21 @@
       </div>
     }
 
-    @if (item.isJobOnly) {
-      @if (item.draftStatus === 'Failed') {
-        <p role="alert">{{ localeService.uiText('translationReviewJobFailed') }}</p>
-      }
-    } @else {
+    @if (reasonLabel(item); as reason) {
+      <p role="alert" data-testid="translation-review-reason">{{ reason }}</p>
+    } @else if (item.isJobOnly && item.draftStatus === 'Failed') {
+      <p role="alert">{{ localeService.uiText('translationReviewJobFailed') }}</p>
+    }
+
+    @if (!item.isJobOnly) {
     <div class="translation-review-detail__grid">
       <section class="translation-review-detail__section">
         <h3>{{ localeService.uiText('translationReviewPublishedHeading') }}</h3>
+        @if (item.publicationStatus === 'Outdated') {
+          <p>{{ localeService.uiText('translationReviewPublishedOutdated') }}</p>
+        } @else if (item.publicationStatus === 'Unavailable') {
+          <p>{{ localeService.uiText('translationReviewPublishedUnavailable') }}</p>
+        }
         <dl class="translation-review-detail__fields">
           <div>
             <dt>{{ localeService.uiText('translationReviewFieldName') }}</dt>
@@ -67,6 +74,7 @@
         </dl>
       </section>
 
+      @if (item.draftStatus || item.canStartDraft) {
       <section class="translation-review-detail__section">
         <h3>{{ localeService.uiText('translationReviewDraftHeading') }}</h3>
         <div class="translation-review-detail__form">
@@ -103,17 +111,18 @@
           }
         </div>
       </section>
+      }
     </div>
 
     }
 
     <div class="translation-review-detail__actions">
-      @if (!item.isJobOnly) {
+      @if (!item.isJobOnly && (item.draftStatus || item.canStartDraft)) {
       <button
         appIconButton
         icon="save"
-        [label]="localeService.uiText(item.isStale && item.draftSource === 'Manual'
-          ? 'translationReviewConfirmSource' : 'translationReviewSaveDraft')"
+        [label]="localeService.uiText(item.canStartDraft ? 'translationReviewStartDraft'
+          : item.isStale && item.draftSource === 'Manual' ? 'translationReviewConfirmSource' : 'translationReviewSaveDraft')"
         [loading]="saving()"
         data-testid="translation-review-save-draft"
         [disabled]="saving()"

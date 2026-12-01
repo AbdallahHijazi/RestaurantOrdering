@@ -4,6 +4,8 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using RestaurantOrdering.Application.Features.PublicMenu.DTOs;
+using RestaurantOrdering.Application.Features.Restaurants.DTOs;
 using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Domain.Enums;
 using RestaurantOrdering.Infrastructure.Persistence;
@@ -154,6 +156,57 @@ public sealed class PublicMenuLocaleResolutionTests : IClassFixture<TestWebAppli
         menu.ResolvedLocale.Should().Be("ar");
         menu.FallbackApplied.Should().BeTrue();
         menu.Name.Should().Be("مطعم أ");
+    }
+
+    [Theory]
+    [InlineData("ar")]
+    [InlineData("en")]
+    public async Task GloballyDisabledEnglish_IsHiddenFromResolvedAndCompatibilityFields(string primaryLocale)
+    {
+        await SeedScenarioAsync();
+        using var client = _factory.CreateClient();
+        const string path = "/api/v1/public/restaurants/restaurant-a";
+        var visible = (await client.GetFromJsonAsync<PublicMenuDto>(path + "/menu?lang=en"))!;
+        visible.NameEn.Should().Be("Restaurant A");
+        visible.Categories.Single().NameEn.Should().NotBeNullOrWhiteSpace();
+        visible.Categories.Single().Items.Single().NameEn.Should().NotBeNullOrWhiteSpace();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var english = await db.LocaleDefinitions.SingleAsync(locale => locale.Code == "en");
+        var settings = await db.RestaurantSettings.SingleAsync(row => row.RestaurantId == TestDataSeeder.RestaurantAId);
+        var originalDefault = settings.DefaultLocale;
+        try
+        {
+            english.IsEnabled = false;
+            settings.DefaultLocale = primaryLocale;
+            await db.SaveChangesAsync();
+
+            var menu = (await client.GetFromJsonAsync<PublicMenuDto>(path + "/menu?lang=en"))!;
+            menu.ResolvedLocale.Should().Be("ar");
+            menu.FallbackApplied.Should().BeTrue();
+            menu.Name.Should().Be("مطعم أ");
+            menu.NameEn.Should().BeNull();
+            menu.DescriptionEn.Should().BeNull();
+            menu.AddressEn.Should().BeNull();
+            menu.SupportedLocales.Should().NotContain(locale => locale.Code == "en");
+            var category = menu.Categories.Single();
+            category.NameEn.Should().BeNull();
+            category.DescriptionEn.Should().BeNull();
+            category.Items.Single().NameEn.Should().BeNull();
+            category.Items.Single().DescriptionEn.Should().BeNull();
+
+            var profile = (await client.GetFromJsonAsync<PublicRestaurantDto>(path))!;
+            profile.NameEn.Should().BeNull();
+            profile.DescriptionEn.Should().BeNull();
+            profile.AddressEn.Should().BeNull();
+        }
+        finally
+        {
+            english.IsEnabled = true;
+            settings.DefaultLocale = originalDefault;
+            await db.SaveChangesAsync();
+        }
     }
 
     [Fact]

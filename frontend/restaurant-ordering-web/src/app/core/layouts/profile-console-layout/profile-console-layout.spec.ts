@@ -14,31 +14,18 @@ import { LocaleService } from '../../localization/locale';
 import { AdminBrandingService } from '../admin-layout/admin-branding.service';
 import { ProfileConsoleLayout } from './profile-console-layout';
 
-function setViewportWidth(width: number): void {
-  Object.defineProperty(window, 'innerWidth', {
-    configurable: true,
-    writable: true,
-    value: width,
-  });
-  window.dispatchEvent(new Event('resize'));
-}
-
-function getInjectedStyleText(): string {
-  let cssText = '';
-  for (const sheet of Array.from(document.styleSheets)) {
-    try {
-      for (const rule of Array.from(sheet.cssRules)) {
-        cssText += `${rule.cssText}\n`;
-      }
-    } catch {
-      // Ignore inaccessible stylesheets in the test environment.
-    }
-  }
-  return cssText;
-}
-
 function getLayoutStylesheetText(): string {
   return readFileSync(resolve(__dirname, 'profile-console-layout.scss'), 'utf8');
+}
+
+function styleBlock(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return css.slice(start, css.indexOf('}', start));
+}
+
+function responsiveStyles(): string {
+  return getLayoutStylesheetText().split('@media (max-width: 1099px) {')[1];
 }
 
 describe('ProfileConsoleLayout', () => {
@@ -51,7 +38,6 @@ describe('ProfileConsoleLayout', () => {
   };
 
   beforeEach(async () => {
-    setViewportWidth(1280);
     auth = {
       logout: vi.fn(),
       hasAnyRole: vi.fn((role: string) => role === ApplicationRoles.RestaurantOwner),
@@ -109,34 +95,24 @@ describe('ProfileConsoleLayout', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="profile-console-nav-tables"]')).toBeTruthy();
   });
 
-  it('defines desktop single-row balanced grid rules at min-width 1100px', () => {
-    const cssText = getInjectedStyleText();
-
-    expect(cssText).toContain('min-width: 1100px');
-    expect(cssText).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)');
-    expect(cssText).toContain('grid-template-areas: none');
-    expect(cssText).toContain('grid-row: 1');
+  it('defines equal outer desktop grid columns and an adaptive navigation column', () => {
+    const header = styleBlock(getLayoutStylesheetText(), '.profile-console__header');
+    expect(header).toContain('display: grid');
+    expect(header).toMatch(/grid-template-columns:\s*(minmax\([^;]+?\)) auto \1;/);
   });
 
   it('uses balanced three-zone header grid for true navigation centering on desktop', () => {
-    const cssText = getInjectedStyleText();
-    const nav = fixture.nativeElement.querySelector('.profile-console__header-nav') as HTMLElement;
-
-    expect(cssText).toContain('grid-column: 2');
-    expect(cssText).toContain('justify-self: center');
-    expect(nav.classList.contains('profile-console__header-nav')).toBe(true);
-    expect(getComputedStyle(nav).flexWrap).toBe('nowrap');
+    const nav = styleBlock(getLayoutStylesheetText(), '.profile-console__header-nav');
+    expect(nav).toContain('grid-column: 2');
+    expect(nav).toContain('justify-self: center');
   });
 
   it('keeps desktop header on one row without multi-row grid areas', () => {
-    const cssText = getInjectedStyleText();
-    const header = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header"]',
-    ) as HTMLElement;
-
-    expect(cssText).toContain('grid-template-rows: auto');
-    expect(cssText).toContain('header-end header-start');
-    expect(getComputedStyle(header).alignItems).toBe('center');
+    const css = getLayoutStylesheetText();
+    expect(styleBlock(css, '.profile-console__header')).toContain('align-items: center');
+    for (const zone of ['end', 'nav', 'start']) {
+      expect(styleBlock(css, `.profile-console__header-${zone}`)).toContain('grid-row: 1');
+    }
   });
 
   it('renders exactly one top bar without legacy sidebar', () => {
@@ -152,15 +128,11 @@ describe('ProfileConsoleLayout', () => {
     const cssText = getLayoutStylesheetText();
 
     expect(root.getAttribute('dir')).toBe('ltr');
-    expect(cssText).toContain(".profile-console[dir='ltr'] .profile-console__header-start");
-    expect(cssText).toContain(".profile-console[dir='ltr'] .profile-console__header-end");
-    expect(cssText).toMatch(/\[dir='ltr'\][\s\S]*profile-console__header-start[\s\S]*grid-column:\s*3/);
-    expect(cssText).toMatch(/\[dir='ltr'\][\s\S]*profile-console__header-end[\s\S]*grid-column:\s*1/);
-    expect(cssText).toContain('grid-column: 2');
-    expect(cssText).toContain('justify-self: center');
+    expect(styleBlock(cssText, ".profile-console[dir='ltr'] .profile-console__header-start")).toContain('grid-column: 3');
+    expect(styleBlock(cssText, ".profile-console[dir='ltr'] .profile-console__header-end")).toContain('grid-column: 1');
   });
 
-  it('places RTL zones with actions in column 3 and identity in column 1 on desktop', () => {
+  it('places RTL tools on the left and branding on the right on desktop', () => {
     TestBed.inject(LocaleService).setLocale('ar');
     fixture.detectChanges();
 
@@ -168,84 +140,55 @@ describe('ProfileConsoleLayout', () => {
     const cssText = getLayoutStylesheetText();
 
     expect(root.getAttribute('dir')).toBe('rtl');
-    expect(cssText).toContain(".profile-console[dir='rtl'] .profile-console__header-start");
-    expect(cssText).toContain(".profile-console[dir='rtl'] .profile-console__header-end");
-    expect(cssText).toMatch(/\[dir='rtl'\][\s\S]*profile-console__header-start[\s\S]*grid-column:\s*3/);
-    expect(cssText).toMatch(/\[dir='rtl'\][\s\S]*profile-console__header-end[\s\S]*grid-column:\s*1/);
-    expect(cssText).toContain('grid-column: 2');
+    expect(styleBlock(cssText, ".profile-console[dir='rtl'] .profile-console__header-start")).toContain('grid-column: 1');
+    expect(styleBlock(cssText, ".profile-console[dir='rtl'] .profile-console__header-end")).toContain('grid-column: 3');
   });
 
-  it('uses two-row header layout on tablet widths only', () => {
-    setViewportWidth(900);
-    fixture.detectChanges();
-
-    const header = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header"]',
-    ) as HTMLElement;
-    const nav = fixture.nativeElement.querySelector('.profile-console__header-nav') as HTMLElement;
-    const headerStyle = getComputedStyle(header);
-
-    expect(headerStyle.gridTemplateAreas).toContain('header-end');
-    expect(headerStyle.gridTemplateAreas).toContain('header-start');
-    expect(headerStyle.gridTemplateAreas).toContain('header-nav');
-    expect(getComputedStyle(nav).gridArea).toBe('header-nav');
+  it('assigns the tablet and mobile header to two rows with full-width navigation', () => {
+    const css = responsiveStyles();
+    const header = styleBlock(css, '.profile-console__header');
+    expect(header).toMatch(/grid-template-areas:\s*'brand utilities'\s*'navigation navigation'/);
+    const placements = [
+      [".profile-console[dir='ltr'] .profile-console__header-end", 'brand'],
+      [".profile-console[dir='ltr'] .profile-console__header-start", 'utilities'],
+      ['.profile-console__header-nav', 'navigation'],
+    ];
+    for (const [selector, area] of placements) {
+      const rule = styleBlock(css, selector);
+      expect(rule).toContain(`grid-area: ${area};`);
+      expect(rule).not.toMatch(/grid-(row|column):/);
+    }
   });
 
   it('keeps mobile grid on two rows with swapped corner zones for LTR and RTL', () => {
-    setViewportWidth(900);
-
-    TestBed.inject(LocaleService).setLocale('en');
-    fixture.detectChanges();
-
-    const end = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header-end"]',
-    ) as HTMLElement;
-    const start = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header-start"]',
-    ) as HTMLElement;
-
-    expect(getComputedStyle(end).gridArea).toBe('header-end');
-    expect(getComputedStyle(start).gridArea).toBe('header-start');
-    expect(getComputedStyle(end).justifySelf).toBe('start');
-    expect(getComputedStyle(start).justifySelf).toBe('end');
-
+    const root = fixture.nativeElement.querySelector('[data-testid="profile-console"]') as HTMLElement;
+    expect(root.getAttribute('dir')).toBe('ltr');
     TestBed.inject(LocaleService).setLocale('ar');
     fixture.detectChanges();
-
-    expect(getComputedStyle(end).justifySelf).toBe('start');
-    expect(getComputedStyle(start).justifySelf).toBe('end');
+    expect(root.getAttribute('dir')).toBe('rtl');
+    expect(styleBlock(responsiveStyles(), ".profile-console[dir='rtl'] .profile-console__header")).toContain('direction: rtl');
   });
 
   it('supports RTL header zones without manual navigation margins', () => {
     TestBed.inject(LocaleService).setLocale('ar');
     fixture.detectChanges();
 
-    const cssText = getInjectedStyleText();
-    const root = fixture.nativeElement.querySelector('[data-testid="profile-console"]') as HTMLElement;
-    const start = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header-start"]',
-    ) as HTMLElement;
-    const end = fixture.nativeElement.querySelector(
-      '[data-testid="profile-console-header-end"]',
-    ) as HTMLElement;
-
-    expect(root.getAttribute('dir')).toBe('rtl');
-    expect(cssText).toContain('[dir="rtl"]');
-    expect(cssText).toContain('grid-column: 3');
-    expect(cssText).toContain('grid-column: 1');
-    expect(getComputedStyle(start).justifySelf).toBe('end');
-    expect(getComputedStyle(end).justifySelf).toBe('start');
+    const css = getLayoutStylesheetText();
+    const tools = styleBlock(css, ".profile-console[dir='rtl'] .profile-console__header-start");
+    const brand = styleBlock(css, ".profile-console[dir='rtl'] .profile-console__header-end");
+    expect(tools).toContain('justify-self: start');
+    expect(brand).toContain('justify-self: end');
+    expect(styleBlock(css, ".profile-console[dir='rtl'] .profile-console__header-nav")).toContain('direction: rtl');
   });
 
   it('keeps navigation links on one flex row with horizontal overflow when needed', () => {
-    setViewportWidth(900);
-    fixture.detectChanges();
-
-    const nav = fixture.nativeElement.querySelector('.profile-console__nav') as HTMLElement;
-    const navStyle = getComputedStyle(nav);
-
-    expect(navStyle.flexWrap).toBe('nowrap');
-    expect(navStyle.overflowX).toBe('auto');
+    const css = getLayoutStylesheetText();
+    const nav = styleBlock(css, '.profile-console__nav');
+    expect(nav).toContain('display: flex');
+    expect(nav).toContain('overflow-x: auto');
+    expect(nav).toContain('justify-content: safe center');
+    expect(nav).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(styleBlock(css, '.profile-console__nav a')).toContain('white-space: nowrap');
   });
 
   it('uses real admin sidebar route targets', () => {

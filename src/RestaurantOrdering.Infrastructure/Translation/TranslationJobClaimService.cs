@@ -133,6 +133,7 @@ public sealed class TranslationJobClaimService : ITranslationJobClaimService
                     .ExecuteUpdateAsync(
                         setters => setters
                             .SetProperty(item => item.Status, TranslationJobStatus.Running)
+                            .SetProperty(item => item.BudgetDeferred, false)
                             .SetProperty(item => item.ClaimedAt, utcNow)
                             .SetProperty(item => item.LeaseExpiresAt, leaseExpiresAt)
                             .SetProperty(item => item.WorkerId, workerId),

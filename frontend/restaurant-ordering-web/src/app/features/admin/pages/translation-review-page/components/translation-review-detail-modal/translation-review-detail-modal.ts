@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { DirectionService } from '../../../../../../core/localization/direction.service';
-import { LocaleService } from '../../../../../../core/localization/locale';
+import { LocaleService, type UiTextKey } from '../../../../../../core/localization/locale';
 import type { TranslationReviewApiDto } from '../../../../data-access/translation-review-api.models';
 import {
   buildUpdateDraftPayload,
@@ -11,6 +11,7 @@ import {
   validateDraftForm,
 } from '../../translation-review-page.util';
 import { IconButton } from '../../../../../../shared/ui/icon-button/icon-button';
+import { TRANSLATION_MANAGEMENT_TEXT } from '../../translation-management.text';
 
 @Component({
   selector: 'app-translation-review-detail-modal',
@@ -74,6 +75,8 @@ export class TranslationReviewDetailModal {
         return this.localeService.uiText('translationReviewEntityCategory');
       case 'MenuItem':
         return this.localeService.uiText('translationReviewEntityMenuItem');
+      case 'MenuItemSize':
+        return TRANSLATION_MANAGEMENT_TEXT.mealSize[this.localeService.locale()];
     }
   }
 
@@ -92,6 +95,28 @@ export class TranslationReviewDetailModal {
       case 'Approved':
         return this.localeService.uiText('translationReviewStatusApproved');
     }
+  }
+
+  protected reasonLabel(item: TranslationReviewApiDto): string | null {
+    if (item.state === 'ValidationBlocked') {
+      return this.localeService.uiText('translationReviewValidationBlocked');
+    }
+
+    const keys: Partial<Record<string, UiTextKey>> = {
+      REVIEW_FOOD_SAFETY: 'translationReviewFoodSafety',
+      REVIEW_MEANING_CHANGED: 'translationReviewMeaningChanged',
+      REVIEW_UNCERTAIN: 'translationReviewUncertain',
+      REVIEW_SOURCE_UNCHANGED: 'translationReviewSourceUnchanged',
+      REVIEW_ASSESSMENT_UNAVAILABLE: 'translationReviewAssessmentUnavailable',
+      REVIEW_PROTECTED_MANUAL: 'translationReviewProtectedManual',
+      PROVIDER_UNAUTHORIZED: 'translationReviewProviderCredentials',
+      PROVIDER_NOT_CONFIGURED: 'translationReviewProviderCredentials',
+      PROVIDER_QUOTA: 'translationReviewProviderCredentials',
+      PROVIDER_TIMEOUT: 'translationReviewProviderBusy',
+      PROVIDER_THROTTLED: 'translationReviewProviderBusy',
+    };
+    const key = item.reasonCode ? keys[item.reasonCode] : undefined;
+    return key ? this.localeService.uiText(key) : null;
   }
 
   protected onSaveDraft(): void {

@@ -62,6 +62,14 @@ builder.Services
     });
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetAdministration, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiBudgetAdministrator));
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetRead, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiUsageReader, ApplicationRoles.PlatformAiBudgetAdministrator,
+            ApplicationRoles.PlatformAiBudgetReconciler));
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetReconciliation, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiBudgetReconciler));
+
     options.AddPolicy(ApplicationPolicies.RestaurantOwnerOnly, policy =>
         policy.RequireRole(ApplicationRoles.RestaurantOwner));
 

@@ -268,6 +268,8 @@ describe('AdminLayout', () => {
 
   it('keeps sidebar visible when switching locale from EN to AR on desktop layout', () => {
     const locale = TestBed.inject(LocaleService);
+    locale.setLocale('ar');
+    fixture.detectChanges();
     const layout: HTMLElement = fixture.nativeElement.querySelector('.admin-layout');
     const sidebar: HTMLElement = fixture.nativeElement.querySelector('[data-testid="admin-sidebar"]');
 

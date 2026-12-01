@@ -63,9 +63,10 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
         _uploadsRootPath = Path.Combine(Path.GetTempPath(), $"restaurant-ordering-test-uploads-{Guid.NewGuid():N}");
     }
 
-    public static TestWebApplicationFactory CreateTranslationVerification()
+    public static TestWebApplicationFactory CreateTranslationVerification(
+        string connectionVariable = "RESTAURANT_TRANSLATION_TEST_SQLSERVER", Guid? isolatedDatabaseId = null)
     {
-        var connection = Environment.GetEnvironmentVariable("RESTAURANT_TRANSLATION_TEST_SQLSERVER");
+        var connection = Environment.GetEnvironmentVariable(connectionVariable);
         if (!string.IsNullOrWhiteSpace(connection))
         {
             var database = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection);
@@ -74,11 +75,18 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
             {
                 throw new InvalidOperationException("Use a dedicated local SQL Server translation verification database.");
             }
+            if (isolatedDatabaseId is { } suffix)
+            {
+                database.InitialCatalog = $"{database.InitialCatalog}_{suffix:N}";
+                connection = database.ConnectionString;
+            }
         }
 
         return new TestWebApplicationFactory(jwtSigningKey: null, useStrictRateLimits: false,
             workerEnabled: false, sqlServerConnection: connection);
     }
+
+    internal string? TranslationVerificationConnection => _sqlServerConnection;
 
     public static TestWebApplicationFactory CreateWithSigningKey(string jwtSigningKey) =>
         new(jwtSigningKey, useStrictRateLimits: false, workerEnabled: false);

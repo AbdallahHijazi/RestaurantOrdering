@@ -30,7 +30,7 @@ public sealed class LegacyBackfillDualReadTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql(ConnectionString)
+            .UseSqlServer(ConnectionString)
             .Options;
 
         _context = new ApplicationDbContext(options);
@@ -419,8 +419,12 @@ public sealed class LegacyBackfillDualReadTests : IAsyncLifetime
         PublishedTranslationDualRead.ResolveOptional("  ", null).Should().BeNull();
     }
 
-    private async Task ApplyBackfillMigrationAsync() =>
+    private async Task ApplyBackfillMigrationAsync()
+    {
         await MigrateToAsync(BackfillMigrationId);
+        // The assertions exercise the current API/model over data upgraded from the historical schema.
+        await _context.Database.MigrateAsync();
+    }
 
     private async Task MigrateToAsync(string migrationId)
     {
@@ -484,7 +488,18 @@ public sealed class LegacyBackfillDualReadTests : IAsyncLifetime
             CreatedAt = DateTime.UtcNow
         };
 
-        _context.Restaurants.Add(restaurant);
+        await _context.SaveChangesAsync();
+
+        // Seed the columns available before the backfill and later profile migrations.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO [Restaurants] ([Id], [OwnerId], [Slug], [NameAr], [NameEn],
+                [DescriptionAr], [DescriptionEn], [AddressAr], [AddressEn], [PhoneNumber],
+                [IsActive], [IsDeleted], [ContentVersion], [CreatedAt])
+            VALUES ({restaurant.Id}, {restaurant.OwnerId}, {restaurant.Slug}, {restaurant.NameAr}, {restaurant.NameEn},
+                {restaurant.DescriptionAr}, {restaurant.DescriptionEn}, {restaurant.AddressAr}, {restaurant.AddressEn},
+                {restaurant.PhoneNumber}, {restaurant.IsActive}, {restaurant.IsDeleted}, {restaurant.ContentVersion},
+                {restaurant.CreatedAt})
+            """);
         _context.RestaurantSettings.Add(new RestaurantSettings
         {
             Id = Guid.NewGuid(),
@@ -531,8 +546,15 @@ public sealed class LegacyBackfillDualReadTests : IAsyncLifetime
             CreatedAt = DateTime.UtcNow
         };
 
-        _context.MenuItems.Add(menuItem);
-        await _context.SaveChangesAsync();
+        // The pre-backfill schema predates size and discount columns in the current EF model.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO [MenuItems] ([Id], [RestaurantId], [CategoryId], [NameAr], [NameEn],
+                [DescriptionAr], [DescriptionEn], [Price], [ContentVersion], [CreatedAt],
+                [IsActive], [IsAvailable], [IsDeleted], [DisplayOrder])
+            VALUES ({menuItem.Id}, {menuItem.RestaurantId}, {menuItem.CategoryId}, {menuItem.NameAr}, {menuItem.NameEn},
+                {menuItem.DescriptionAr}, {menuItem.DescriptionEn}, {menuItem.Price}, {menuItem.ContentVersion},
+                {menuItem.CreatedAt}, {menuItem.IsActive}, {menuItem.IsAvailable}, {menuItem.IsDeleted}, {menuItem.DisplayOrder})
+            """);
         return menuItem;
     }
 

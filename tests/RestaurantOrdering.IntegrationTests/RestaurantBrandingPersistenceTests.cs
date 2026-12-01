@@ -381,16 +381,19 @@ public sealed class RestaurantBrandingPersistenceTests : IClassFixture<TestWebAp
     {
         await TestDataSeeder.SeedAsync(_factory.Services);
         using var client = CreateHttpsClient();
+        var path = $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}";
+        (await client.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.PutAsJsonAsync(path, CreateRestaurantPayload())).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var malformedJson = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
+        (await client.PutAsync(path, malformedJson)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
         await AuthenticateAsync(client, TestDataSeeder.ManagerAEmail, TestDataSeeder.CorrectPassword);
+        (await client.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync(path, CreateRestaurantPayload())).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        (await client.GetAsync(
-            $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}")).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
-
-        (await client.PutAsJsonAsync(
-            $"/api/v1/admin/restaurants/{TestDataSeeder.RestaurantAId}",
-            CreateRestaurantPayload())).StatusCode
-            .Should().Be(HttpStatusCode.Forbidden);
+        await AuthenticateAsync(client, TestDataSeeder.OwnerBEmail, TestDataSeeder.CorrectPassword);
+        (await client.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync(path, CreateRestaurantPayload())).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

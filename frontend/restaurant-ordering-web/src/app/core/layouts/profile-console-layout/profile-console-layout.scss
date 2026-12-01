@@ -25,7 +25,7 @@
   z-index: 50;
 
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr);
+  grid-template-columns: minmax(12rem, 1fr) auto minmax(12rem, 1fr);
   align-items: center;
 
   min-height: var(--profile-header-height);
@@ -117,7 +117,7 @@
 .profile-console__nav {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
 
   gap: 0.375rem;
   min-width: 0;
@@ -323,12 +323,14 @@
     padding: 0 1rem;
   }
 
+  .profile-console[dir='rtl'] .profile-console__header {
+    direction: rtl;
+  }
+
   .profile-console__header-end,
   .profile-console[dir='rtl'] .profile-console__header-end,
   .profile-console[dir='ltr'] .profile-console__header-end {
     grid-area: brand;
-    grid-column: auto;
-    grid-row: auto;
     justify-self: start;
   }
 
@@ -336,15 +338,11 @@
   .profile-console[dir='rtl'] .profile-console__header-start,
   .profile-console[dir='ltr'] .profile-console__header-start {
     grid-area: utilities;
-    grid-column: auto;
-    grid-row: auto;
     justify-self: end;
   }
 
   .profile-console__header-nav {
     grid-area: navigation;
-    grid-column: auto;
-    grid-row: auto;
 
     width: 100%;
     justify-self: stretch;

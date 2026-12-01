@@ -109,7 +109,7 @@
         <div class="locale-settings__section">
           <h3>{{ localeService.uiText('profileLocaleTranslationModeLabel') }}</h3>
           <div class="locale-settings__modes" data-testid="locale-settings-translation-mode">
-            @for (mode of translationModeOptions; track mode) {
+            @for (mode of translationModeOptions(); track mode) {
               <label
                 class="locale-settings__mode-card"
                 [class.is-selected]="isTranslationModeSelected(mode)"

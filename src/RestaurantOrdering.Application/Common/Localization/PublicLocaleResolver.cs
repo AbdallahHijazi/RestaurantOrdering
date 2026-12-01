@@ -202,6 +202,27 @@ public sealed class PublicLocaleResolver : IPublicLocaleResolver
             name.FallbackApplied);
     }
 
+    public string ResolveSizeName(
+        PublicMenuLocaleResolution menuLocale, string defaultLocale,
+        IReadOnlyCollection<PublicRestaurantSupportedLocale> supportedLocales,
+        IReadOnlyDictionary<string, PublicLocaleDefinitionInfo> localeDefinitions,
+        IReadOnlyDictionary<string, string> currentTranslations, string sourceLocale, string sourceName)
+    {
+        foreach (var locale in BuildLocaleFallbackOrder(menuLocale.ResolvedLocale, defaultLocale, supportedLocales, localeDefinitions))
+        {
+            if (locale == sourceLocale)
+            {
+                return sourceName;
+            }
+            if (currentTranslations.TryGetValue(locale, out var name))
+            {
+                return name;
+            }
+        }
+
+        return sourceName;
+    }
+
     private static ResolvedFieldResult ResolveRequiredField(
         string preferredLocale,
         string defaultLocale,

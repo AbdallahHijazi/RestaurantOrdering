@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
 using RestaurantOrdering.Application.Common.Localization;
+using RestaurantOrdering.Application.Common.Translation;
 using RestaurantOrdering.Application.Features.MenuItems.Common;
 using RestaurantOrdering.Application.Features.MenuItems.DTOs;
 using RestaurantOrdering.Domain.Entities;
@@ -90,6 +91,8 @@ public sealed class CreateCatalogMenuItemCommandHandler
         MenuDiscountConfiguration.Apply(menuItem, request.Discount, request.SizeDiscountMode, request.UniformDiscount);
 
         _context.MenuItems.Add(menuItem);
+        await MenuItemSizeLocalization.SynchronizeAsync(
+            _context, _translationJobEnqueuer, menuItem, null, defaultLocale, _dateTimeService.UtcNow, cancellationToken);
         await _publishedTranslationWriter.UpsertMenuItemPrimaryLocaleTranslationAsync(
             menuItem,
             defaultLocale,

@@ -34,7 +34,13 @@ public class ApplicationDbContext
     public DbSet<RestaurantTranslation> RestaurantTranslations => Set<RestaurantTranslation>();
     public DbSet<CategoryTranslation> CategoryTranslations => Set<CategoryTranslation>();
     public DbSet<MenuItemTranslation> MenuItemTranslations => Set<MenuItemTranslation>();
+    public DbSet<MenuItemSizeLabel> MenuItemSizeLabels => Set<MenuItemSizeLabel>();
+    public DbSet<MenuItemSizeTranslation> MenuItemSizeTranslations => Set<MenuItemSizeTranslation>();
     public DbSet<TranslationJob> TranslationJobs => Set<TranslationJob>();
+    public DbSet<AiUsageOperation> AiUsageOperations => Set<AiUsageOperation>();
+    public DbSet<AiBudgetPolicy> AiBudgetPolicies => Set<AiBudgetPolicy>();
+    public DbSet<AiBudgetReservation> AiBudgetReservations => Set<AiBudgetReservation>();
+    public DbSet<AiBudgetEvent> AiBudgetEvents => Set<AiBudgetEvent>();
     public DbSet<TranslationAuditLog> TranslationAuditLogs => Set<TranslationAuditLog>();
     public DbSet<RestaurantUserPermissionGrant> RestaurantUserPermissionGrants => Set<RestaurantUserPermissionGrant>();
 
@@ -52,12 +58,23 @@ public class ApplicationDbContext
             await transaction.CommitAsync(cancellationToken);
             return result;
         }
-        catch (Exception exception) when (exception is DbUpdateConcurrencyException ||
-            exception is SqlException { Number: 1205 } ||
-            exception.InnerException is SqlException { Number: 1205 })
+        catch (Exception exception) when (IsTranslationWriteConflict(exception))
         {
             throw new ConflictException("Translation content changed concurrently. Reload and try again.");
         }
+    }
+
+    private static bool IsTranslationWriteConflict(Exception exception)
+    {
+        for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is DbUpdateConcurrencyException or SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<bool> LockTranslationJobAsync(

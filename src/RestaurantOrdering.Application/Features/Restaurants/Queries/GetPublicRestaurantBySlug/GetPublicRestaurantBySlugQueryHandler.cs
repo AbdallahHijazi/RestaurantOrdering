@@ -42,6 +42,14 @@ public sealed class GetPublicRestaurantBySlugQueryHandler
 
         translations.TryGetValue("ar", out var arTranslation);
         translations.TryGetValue("en", out var enTranslation);
+        var hidden = await _context.RestaurantSupportedLocales.AsNoTracking()
+            .Where(locale => locale.RestaurantId == restaurant.Id && (locale.LocaleCode == "ar" || locale.LocaleCode == "en") &&
+                (!locale.IsEnabled || !locale.IsPubliclyActive))
+            .Select(locale => locale.LocaleCode)
+            .Union(_context.LocaleDefinitions.AsNoTracking()
+                .Where(locale => !locale.IsEnabled && (locale.Code == "ar" || locale.Code == "en"))
+                .Select(locale => locale.Code))
+            .ToListAsync(cancellationToken);
 
         var (logoUrl, coverImageUrl) = await RestaurantBrandingMediaResolver.ResolveUrlsAsync(
             _context,
@@ -53,6 +61,8 @@ public sealed class GetPublicRestaurantBySlugQueryHandler
             logoUrl: logoUrl,
             coverImageUrl: coverImageUrl,
             arTranslation: arTranslation,
-            enTranslation: enTranslation);
+            enTranslation: enTranslation,
+            exposeArabic: !hidden.Contains("ar"),
+            exposeEnglish: !hidden.Contains("en"));
     }
 }

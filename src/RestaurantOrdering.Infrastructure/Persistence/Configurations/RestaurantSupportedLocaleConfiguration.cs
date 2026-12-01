@@ -16,6 +16,9 @@ public class RestaurantSupportedLocaleConfiguration : IEntityTypeConfiguration<R
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(s => s.IsPubliclyActive).HasDefaultValue(true).HasSentinel(true);
+        builder.HasIndex(s => s.PreparationNextAt);
+
         builder.Property(s => s.SortOrder)
             .IsRequired();
 
