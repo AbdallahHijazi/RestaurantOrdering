@@ -158,15 +158,9 @@ describe('AdminOrderDetailsModal', () => {
     expect(area.querySelector('[data-testid="admin-order-invoice-number"]')?.textContent).toContain(
       'ORD-7F29134F948B4E60',
     );
-    expect(area.querySelector('[data-testid="admin-order-invoice-guest"]')?.textContent).toContain(
-      'Abdallah Hijazi',
-    );
-    expect(area.querySelector('[data-testid="admin-order-invoice-phone"]')?.textContent).toContain(
-      '0982720564',
-    );
-    expect(area.querySelector('[data-testid="admin-order-invoice-address"]')?.textContent).toContain(
-      'Mimi Mimi',
-    );
+    expect(invoiceField(area, locale.uiText('adminOrdersColGuest'))).toBe('Abdallah Hijazi');
+    expect(invoiceField(area, locale.uiText('adminOrdersColPhone'))).toBe('0982720564');
+    expect(invoiceField(area, locale.uiText('adminOrdersFieldDeliveryAddress'))).toBe('Mimi Mimi');
     expect(area.querySelector('[data-testid="admin-order-invoice-item-item-1"]')).toBeTruthy();
     expect(area.querySelector('[data-testid="admin-order-invoice-total"]')).toBeTruthy();
     expect(area.textContent).toContain('منسف');
@@ -180,7 +174,7 @@ describe('AdminOrderDetailsModal', () => {
     fixture.detectChanges();
 
     const area = root().querySelector('[data-testid="admin-order-invoice-print-area"]')!;
-    expect(area.querySelector('[data-testid="admin-order-invoice-address"]')).toBeNull();
+    expect(invoiceField(area, locale.uiText('adminOrdersFieldDeliveryAddress'))).toBeUndefined();
   });
 
   it('shows discount and tax in invoice only when amounts are greater than zero', () => {
@@ -279,6 +273,11 @@ function collectPortalCssText(): string {
       }
     })
     .join('\n');
+}
+
+function invoiceField(area: Element, label: string): string | undefined {
+  const term = Array.from(area.querySelectorAll('dt')).find((field) => field.textContent?.trim() === label);
+  return term?.nextElementSibling?.textContent?.trim();
 }
 
 function collectPrintCssText(): string {
