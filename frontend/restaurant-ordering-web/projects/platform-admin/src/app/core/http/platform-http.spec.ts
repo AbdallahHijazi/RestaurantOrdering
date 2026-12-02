@@ -96,6 +96,60 @@ describe('Platform authentication guards and interceptor', () => {
     expect(await allowed).toBe(true);
   });
 
+  it.each([
+    ['network', new ProgressEvent('error'), 0],
+    ['timeout', new DOMException('Timed out', 'TimeoutError'), 0],
+    ['server', null, 500],
+    ['server', null, 503],
+  ])('fails closed for %s errors from the profile access check', async (_kind, cause, status) => {
+    await signIn();
+    const pending = runGuard(platformPermissionGuard('platform.profile.read'));
+    await tick();
+    const request = http.expectOne(me);
+    expect(request.request.timeout).toBe(10_000);
+    if (cause) request.error(cause as ProgressEvent);
+    else request.flush(null, { status, statusText: 'Unavailable' });
+    expect(router.serializeUrl(await pending as UrlTree)).toBe('/access-unavailable');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('preserves transport failure from session restoration during navigation', async () => {
+    const pending = runGuard(platformAccessGuard);
+    await tick();
+    http.expectOne(platformAuthUrl + '/refresh').flush(null, { status: 503, statusText: 'Unavailable' });
+    expect(router.serializeUrl(await pending as UrlTree)).toBe('/access-unavailable');
+    expect(auth.user()).toBeNull();
+  });
+
+  it('bounds navigation while sharing a background renewal without issuing another request', async () => {
+    const background = auth.renew();
+    await tick();
+    const refresh = http.expectOne(platformAuthUrl + '/refresh');
+    vi.useFakeTimers();
+    try {
+      const navigation = runGuard(platformAccessGuard);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(router.serializeUrl(await navigation as UrlTree)).toBe('/access-unavailable');
+      http.expectNone(platformAuthUrl + '/refresh');
+      refresh.flush(session('restored'));
+      expect(await background).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a rejected renewal to login once without interceptor navigation', async () => {
+    await signIn();
+    const pending = runGuard(platformPermissionGuard('platform.profile.read'));
+    await tick();
+    http.expectOne(me).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await tick();
+    http.expectOne(platformAuthUrl + '/refresh').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(router.serializeUrl(await pending as UrlTree)).toBe('/login');
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(auth.user()).toBeNull();
+  });
+
   it('renews an expired access token before requesting a protected resource', async () => {
     await signIn();
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301_000);

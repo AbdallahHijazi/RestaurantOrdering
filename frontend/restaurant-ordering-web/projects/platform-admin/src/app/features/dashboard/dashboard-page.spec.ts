@@ -43,7 +43,7 @@ describe('DashboardPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: PlatformAuthentication, useValue: {
-          user, ensureSession: async () => true, loadCurrentUser: async () => user(),
+          user, verifySession: async () => ({ authenticated: true }), loadCurrentUser: async () => user(),
         } },
       ],
     });

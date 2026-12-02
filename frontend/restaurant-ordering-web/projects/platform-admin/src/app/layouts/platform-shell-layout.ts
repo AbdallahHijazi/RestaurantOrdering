@@ -1,5 +1,5 @@
 ﻿import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -61,7 +61,8 @@ export class PlatformShellLayout {
 
   constructor() {
     effect(() => {
-      if (!this.user()) void this.router.navigate(['/login']);
+      // An in-progress navigation already has a guard responsible for its outcome.
+      if (!this.user() && !untracked(this.router.currentNavigation)) void this.router.navigate(['/login']);
     });
   }
 

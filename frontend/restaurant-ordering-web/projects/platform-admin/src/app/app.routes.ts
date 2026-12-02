@@ -27,5 +27,9 @@ export const routes: Routes = [
   },
   { path: '403', loadComponent: loadStatusPage, data: { code: '403' } },
   { path: '404', loadComponent: loadStatusPage, data: { code: '404' } },
+  {
+    path: 'access-unavailable',
+    loadComponent: () => import('./shared/platform-access-unavailable-page').then(module => module.PlatformAccessUnavailablePage),
+  },
   { path: '**', loadComponent: loadStatusPage, data: { code: '404' } },
 ];

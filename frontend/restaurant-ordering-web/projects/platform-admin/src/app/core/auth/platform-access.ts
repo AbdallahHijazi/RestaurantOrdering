@@ -1,6 +1,7 @@
-﻿import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+﻿import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, from, timeout } from 'rxjs';
+import { platformAccessCheck, platformAccessTimeout } from '../http/platform-access-check';
 
 export const platformAuthUrl = '/api/v1/platform/auth';
 const platformHeaders = { 'X-Platform-Request': '1' };
@@ -18,12 +19,14 @@ interface PlatformSession {
   user: PlatformUser;
 }
 
+type SessionCheck = { authenticated: true } | { authenticated: false; error?: unknown };
+
 @Injectable({ providedIn: 'root' })
 export class PlatformAuthentication {
   private readonly http = inject(HttpClient);
   private readonly currentUser = signal<PlatformUser | null>(null);
   private session: PlatformSession | null = null;
-  private renewal: Promise<boolean> | null = null;
+  private renewal: Promise<SessionCheck> | null = null;
   private signedOut = false;
   private expiryTimer?: ReturnType<typeof setTimeout>;
   private localLock = Promise.resolve();
@@ -64,33 +67,52 @@ export class PlatformAuthentication {
     return this.accessToken() ? Promise.resolve(true) : this.renew();
   }
 
-  renew(rejectedToken?: string | null): Promise<boolean> {
+  async renew(rejectedToken?: string | null): Promise<boolean> {
+    return (await this.checkRenewal(rejectedToken)).authenticated;
+  }
+
+  async verifySession(rejectedToken?: string | null): Promise<SessionCheck> {
+    if (!rejectedToken && this.accessToken()) return { authenticated: true };
+    try {
+      // Bound the guard's wait even when a background renewal already holds the shared lock.
+      return await firstValueFrom(from(this.checkRenewal(rejectedToken, platformAccessTimeout)).pipe(
+        timeout(platformAccessTimeout),
+      ));
+    } catch (error: unknown) {
+      return { authenticated: false, error };
+    }
+  }
+
+  private checkRenewal(rejectedToken?: string | null, timeout?: number): Promise<SessionCheck> {
     const current = this.accessToken();
-    if (rejectedToken && current && rejectedToken !== current) return Promise.resolve(true);
-    if (this.signedOut) return Promise.resolve(false);
+    if (rejectedToken && current && rejectedToken !== current) return Promise.resolve({ authenticated: true });
+    if (this.signedOut) return Promise.resolve({ authenticated: false });
     // Without an origin-wide lock, a second tab cannot safely rotate the shared cookie.
     if (!navigator.locks) {
       this.clear();
-      return Promise.resolve(false);
+      return Promise.resolve({ authenticated: false });
     }
 
-    this.renewal ??= this.withSessionLock(async () => {
-      if (this.signedOut) return false;
+    this.renewal ??= this.withSessionLock<SessionCheck>(async () => {
+      if (this.signedOut) return { authenticated: false };
       try {
         this.accept(await firstValueFrom(
-          this.http.post<PlatformSession>(platformAuthUrl + '/refresh', null, { headers: platformHeaders }),
+          this.http.post<PlatformSession>(platformAuthUrl + '/refresh', null, { headers: platformHeaders, timeout }),
         ));
-        return true;
-      } catch {
+        return { authenticated: true };
+      } catch (error: unknown) {
         this.clear();
-        return false;
+        return { authenticated: false, error };
       }
     }).finally(() => { this.renewal = null; });
     return this.renewal;
   }
 
-  async loadCurrentUser(): Promise<PlatformUser> {
-    const user = await firstValueFrom(this.http.get<PlatformUser>(platformAuthUrl + '/me'));
+  async loadCurrentUser(checkAccess = false): Promise<PlatformUser> {
+    const options = checkAccess ? {
+      context: new HttpContext().set(platformAccessCheck, true), timeout: platformAccessTimeout,
+    } : undefined;
+    const user = await firstValueFrom(this.http.get<PlatformUser>(platformAuthUrl + '/me', options));
     if (!this.signedOut && this.session) this.currentUser.set(user);
     return user;
   }

@@ -1,0 +1,59 @@
+﻿@let copy = text();
+@let refreshState = state();
+@let profile = user();
+<div class="profile">
+  <header class="profile-intro">
+    <div>
+      <h1 #heading tabindex="-1">{{ copy.title }}</h1>
+      <p>{{ copy.intro }}</p>
+    </div>
+    <button platformButton="secondary" type="button" [attr.aria-disabled]="refreshState === 'loading' ? 'true' : null"
+      (click)="refresh()">
+      {{ refreshState === 'network' || refreshState === 'error' ? copy.retry : copy.refresh }}
+    </button>
+  </header>
+
+  @if (refreshState === 'loading') {
+    <platform-state kind="loading" [label]="copy.loading" />
+  } @else if (refreshState === 'network' || refreshState === 'error') {
+    <platform-state kind="error" [label]="refreshState === 'network' ? copy.network : copy.error">
+      @if (profile) { <span>{{ copy.stale }}</span> }
+    </platform-state>
+  }
+
+  @if (profile; as account) {
+    <div class="profile-cards" [attr.aria-busy]="refreshState === 'loading'">
+      <section platformCard>
+        <h2>{{ copy.account }}</h2>
+        <dl>
+          <dt>{{ copy.email }}</dt>
+          <dd><bdi>{{ account.email }}</bdi></dd>
+        </dl>
+        <h2>{{ copy.roles }}</h2>
+        @if (account.roles.length) {
+          <ul class="profile-roles">
+            @for (role of account.roles; track role) {
+              <li><bdi platformBadge="info">{{ role }}</bdi></li>
+            }
+          </ul>
+        } @else {
+          <platform-state kind="empty" [label]="copy.noRoles" />
+        }
+      </section>
+      <section platformCard>
+        <h2>{{ copy.permissions }}</h2>
+        @if (account.permissions.length) {
+          <ul class="profile-permissions">
+            @for (permission of account.permissions; track permission) {
+              <li><bdi>{{ permission }}</bdi></li>
+            }
+          </ul>
+        } @else {
+          <platform-state kind="empty" [label]="copy.noPermissions" />
+        }
+      </section>
+    </div>
+  } @else if (refreshState === 'idle') {
+    <platform-state kind="empty" [label]="copy.empty" />
+  }
+</div>
