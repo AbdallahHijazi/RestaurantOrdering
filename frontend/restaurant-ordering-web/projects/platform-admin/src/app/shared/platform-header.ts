@@ -1,19 +1,20 @@
-import { DOCUMENT } from '@angular/common';
+﻿import { DOCUMENT } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PlatformButton } from './design/platform-ui';
 import { PlatformLocale } from '../core/localization/platform-locale';
 
 @Component({
   selector: 'platform-header',
-  imports: [RouterLink],
+  imports: [RouterLink, PlatformButton],
   template: `
     <header class="platform-header">
       <a class="platform-brand" routerLink="/">{{ locale.text().title }}</a>
       <div class="platform-controls">
         <div class="platform-languages">
-          <button type="button" lang="ar" [attr.aria-pressed]="locale.language() === 'ar'"
+          <button platformButton="secondary" type="button" lang="ar" [attr.aria-pressed]="locale.language() === 'ar'"
             (click)="locale.setLanguage('ar')">العربية</button>
-          <button type="button" lang="en" [attr.aria-pressed]="locale.language() === 'en'"
+          <button platformButton="secondary" type="button" lang="en" [attr.aria-pressed]="locale.language() === 'en'"
             (click)="locale.setLanguage('en')">English</button>
         </div>
         <label>

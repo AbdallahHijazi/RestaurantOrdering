@@ -1,4 +1,6 @@
-@use 'styles/tokens';
+﻿@use 'styles/tokens' as t;
+@use 'styles/components';
+@use 'styles/fonts';
 
 * { box-sizing: border-box; }
 
@@ -6,25 +8,12 @@ body {
   margin: 0;
   background: var(--platform-background);
   color: var(--platform-text);
-  font: 1rem/1.6 system-ui, sans-serif;
+  font: var(--platform-body-size)/var(--platform-body-leading) var(--platform-font);
 }
 
 a { color: var(--platform-accent); }
 
-button,
-select {
-  min-block-size: 2.75rem;
-  padding: .4rem .65rem;
-  border: 1px solid var(--platform-border);
-  border-radius: var(--platform-radius);
-  background: var(--platform-surface);
-  color: var(--platform-text);
-  font: inherit;
-}
-
-button { cursor: pointer; }
-button[aria-pressed='true'], .current { font-weight: 700; }
-:focus-visible { outline: 2px solid var(--platform-accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--platform-focus); outline-offset: 2px; }
 
 .platform-header,
 .platform-controls,
@@ -32,53 +21,68 @@ button[aria-pressed='true'], .current { font-weight: 700; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .75rem;
+  gap: var(--platform-space-sm);
 }
 
 .platform-header {
   justify-content: space-between;
-  padding: 1rem clamp(1rem, 4vw, 3rem);
+  min-block-size: 3.5rem;
+  padding: var(--platform-space-sm) var(--platform-margin);
   border-block-end: 1px solid var(--platform-border);
   background: var(--platform-surface);
 }
 
-.platform-brand { font-weight: 700; }
+.platform-brand {
+  color: var(--platform-text);
+  font: 700 1rem/1.5 var(--platform-display);
+  text-decoration: none;
+}
 
 .platform-main {
-  max-inline-size: 75rem;
+  max-inline-size: 100rem;
   margin-inline: auto;
-  padding: clamp(1rem, 4vw, 3rem);
+  padding: var(--platform-margin);
 }
 
-.platform-auth { max-inline-size: 45rem; }
-
-.platform-panel {
-  max-inline-size: 45rem;
-  padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--platform-border);
-  border-radius: var(--platform-radius);
-  background: var(--platform-surface);
-}
+.platform-auth, .platform-panel { max-inline-size: 45rem; }
 
 h1 {
-  margin-block-start: 0;
-  line-height: 1.25;
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  margin-block: 0 var(--platform-space-md);
+  font: 700 var(--platform-heading-size)/var(--platform-heading-leading) var(--platform-display);
+  letter-spacing: var(--platform-heading-tracking);
 }
+
+h2 { font: 600 1.125rem/1.5 var(--platform-display); }
+p { margin-block: var(--platform-space-sm); }
 
 .platform-shell {
   display: grid;
-  gap: 2rem;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--platform-gutter);
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.platform-shell nav {
+.platform-shell > nav {
   display: flex;
-  flex-direction: column;
-  gap: .5rem;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--platform-space-sm);
 }
 
-@media (max-width: 45rem) {
-  .platform-shell { grid-template-columns: 1fr; }
-  .platform-shell nav { flex-flow: row wrap; }
+.platform-shell > nav a {
+  padding: var(--platform-space-sm) var(--platform-space-md);
+  border-radius: var(--platform-radius);
+  text-decoration: none;
+}
+
+.platform-shell > nav .current {
+  background: color-mix(in srgb, var(--platform-primary) 12%, var(--platform-surface));
+  font-weight: 700;
+}
+
+@media (min-width: t.$mobile) {
+  .platform-shell { grid-template-columns: minmax(4rem, 10rem) minmax(0, 1fr); }
+  .platform-shell > nav { flex-direction: column; align-items: stretch; }
+}
+@media (min-width: t.$desktop) {
+  .platform-shell { grid-template-columns: 15rem minmax(0, 1fr); }
 }
