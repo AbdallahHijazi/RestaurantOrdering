@@ -1,0 +1,47 @@
+@let text = copy();
+<div class="dashboard">
+  <header class="dashboard-intro">
+    <h1>{{ text.title }}</h1>
+    <p>{{ text.intro }}</p>
+  </header>
+
+  <section class="dashboard-kpis" [attr.aria-label]="text.metrics">
+    @for (metric of text.kpis; track $index) {
+      <article platformCard class="dashboard-metric">
+        <h2>{{ metric[0] }}</h2>
+        <span platformBadge="neutral">{{ text.unavailable }}</span>
+        <p>{{ metric[1] }}</p>
+      </article>
+    }
+  </section>
+
+  <div class="dashboard-row dashboard-row--analytics">
+    <section platformCard class="dashboard-panel dashboard-revenue" aria-labelledby="dashboard-revenue-title">
+      <h2 id="dashboard-revenue-title">{{ text.revenue[0] }}</h2>
+      <p>{{ text.revenue[1] }}</p>
+      <div class="dashboard-unavailable dashboard-plot">{{ text.revenue[2] }}</div>
+    </section>
+    <div class="dashboard-breakdown">
+      <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.plans }" />
+      <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.regions }" />
+    </div>
+  </div>
+
+  <div class="dashboard-row dashboard-row--operations">
+    <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.tenants }" />
+    <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.billing }" />
+  </div>
+
+  <div class="dashboard-row dashboard-row--monitoring">
+    <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.health }" />
+    <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.activity }" />
+  </div>
+</div>
+
+<ng-template #panel let-panelCopy>
+  <article platformCard class="dashboard-panel">
+    <h2>{{ panelCopy[0] }}</h2>
+    <p>{{ panelCopy[1] }}</p>
+    <div class="dashboard-unavailable">{{ panelCopy[2] }}</div>
+  </article>
+</ng-template>
