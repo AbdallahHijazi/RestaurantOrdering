@@ -1,0 +1,124 @@
+﻿platform-root:has(> platform-auth-layout) > platform-header { display: none; }
+
+.platform-login-layout {
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--platform-surface);
+}
+
+.platform-login-layout__content {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-inline-size: 0;
+  padding: var(--platform-margin);
+}
+
+.platform-login-layout__content > router-outlet { display: none; }
+
+.platform-login-layout__preferences {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: var(--platform-space-sm);
+}
+
+.platform-login-art {
+  --glass: color-mix(in srgb, var(--platform-surface) 82%, transparent);
+  --glow: color-mix(in srgb, var(--platform-primary) 22%, transparent);
+  display: none;
+  place-items: center;
+  overflow: clip;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--platform-primary) 48%, transparent) 1px, transparent 1.4px) 0 0 / 1.5rem 1.5rem,
+    radial-gradient(ellipse at 14% 5%, var(--glow), transparent 43%),
+    radial-gradient(ellipse at 66% 92%, var(--glow), transparent 44%),
+    color-mix(in srgb, var(--platform-primary) 9%, var(--platform-background));
+}
+
+.platform-login-art__stack {
+  position: relative;
+  inline-size: min(65%, 30rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+
+.platform-login-art__stack::before,
+.platform-login-art__stack::after,
+.platform-login-art__sheet,
+.platform-login-art__chip {
+  border: 1px solid color-mix(in srgb, var(--platform-surface) 70%, var(--platform-control-border));
+  background: linear-gradient(150deg, var(--glass), var(--glow));
+  box-shadow: var(--platform-shadow);
+}
+
+.platform-login-art__stack::before,
+.platform-login-art__stack::after {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  z-index: -1;
+  border-radius: 1.5rem;
+}
+.platform-login-art__stack::before { transform: rotate(-6deg); }
+.platform-login-art__stack::after { inset: 7%; transform: rotate(3deg); }
+.platform-login-art__sheet {
+  inline-size: 71%;
+  aspect-ratio: 1;
+  padding: var(--platform-space-xl);
+  border-radius: var(--platform-radius-lg);
+  background: var(--glass);
+}
+.platform-login-art__tile {
+  display: block;
+  inline-size: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: var(--platform-radius-card);
+  background: var(--glow);
+}
+.platform-login-art__lines { display: grid; gap: var(--platform-space-md); margin-block-start: 31%; }
+.platform-login-art__lines i {
+  block-size: .5rem;
+  border-radius: var(--platform-radius);
+  background: linear-gradient(90deg, var(--glow), transparent);
+}
+.platform-login-art__lines i:nth-child(2) { inline-size: 75%; }
+.platform-login-art__lines i:nth-child(3) { inline-size: 50%; }
+.platform-login-art__chip {
+  position: absolute;
+  inset-inline-end: -3%;
+  inset-block-end: 10%;
+  inline-size: 36%;
+  block-size: 14%;
+  border-radius: var(--platform-radius-lg);
+  background: var(--platform-surface);
+}
+.platform-login-art__chip::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 10%;
+  inset-block: 25%;
+  aspect-ratio: 1;
+  border-radius: var(--platform-radius-card);
+  background: radial-gradient(circle, var(--platform-surface) 23%, var(--platform-primary) 26%);
+}
+.platform-login-art__chip::after {
+  content: '';
+  position: absolute;
+  inset-inline: 37% 10%;
+  inset-block-start: 35%;
+  block-size: 12%;
+  border-radius: var(--platform-radius);
+  background: var(--glow);
+}
+
+@media (min-width: 64rem) {
+  .platform-login-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-login-art { display: grid; }
+}
+@media (min-width: 80rem) {
+  .platform-login-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+}

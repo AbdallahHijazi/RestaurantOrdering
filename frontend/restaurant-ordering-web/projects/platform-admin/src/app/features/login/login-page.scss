@@ -1,0 +1,67 @@
+﻿:host {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  padding-block: var(--platform-space-xl);
+}
+
+.login {
+  inline-size: min(100%, 26.25rem);
+  min-inline-size: 0;
+}
+
+.login header { margin-block-end: var(--platform-space-xl); }
+.login h1 { margin-block-end: var(--platform-space-sm); }
+.login header p {
+  color: var(--platform-secondary);
+  font-size: var(--platform-body-large);
+  line-height: 1.6;
+}
+
+.login form { display: grid; gap: var(--platform-space-lg); }
+.login input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.875rem;
+  background: var(--platform-background);
+  text-align: start;
+}
+.login :dir(rtl) input[type='email'] { text-align: right; }
+.login__password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.login__password input { padding-inline-end: 3rem; }
+:host-context([dir='rtl']) .login__password input {
+  padding-inline: 3rem var(--platform-space-md);
+  text-align: right;
+}
+.login__reveal {
+  position: absolute;
+  inset-inline-end: var(--platform-space-xs);
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--platform-secondary);
+}
+.login__reveal svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.login__submit {
+  min-block-size: 3rem;
+  gap: var(--platform-space-sm);
+}
+.login__submit[aria-disabled='true'] { cursor: progress; }
+.login__submit .platform-spinner { border-inline-start-color: currentColor; }
+.login__field-error { margin: 0; color: var(--platform-danger); }
+.login platform-notice { margin-block-start: var(--platform-space-md); }
+.login__announcer {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

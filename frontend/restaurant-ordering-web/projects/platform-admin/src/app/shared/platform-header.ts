@@ -1,6 +1,6 @@
-﻿import { DOCUMENT } from '@angular/common';
-import { Component, inject } from '@angular/core';
+﻿import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PlatformTheme } from './platform-theme';
 import { PlatformButton } from './design/platform-ui';
 import { PlatformLocale } from '../core/localization/platform-locale';
 
@@ -19,7 +19,7 @@ import { PlatformLocale } from '../core/localization/platform-locale';
         </div>
         <label>
           {{ locale.text().theme }}
-          <select #theme (change)="setTheme(theme.value)">
+          <select #themeSelect [value]="theme.current()" (change)="theme.set(themeSelect.value)">
             <option value="system">{{ locale.text().system }}</option>
             <option value="light">{{ locale.text().light }}</option>
             <option value="dark">{{ locale.text().dark }}</option>
@@ -30,10 +30,6 @@ import { PlatformLocale } from '../core/localization/platform-locale';
   `,
 })
 export class PlatformHeader {
-  private readonly document = inject(DOCUMENT);
   protected readonly locale = inject(PlatformLocale);
-
-  protected setTheme(theme: string): void {
-    this.document.documentElement.dataset['theme'] = theme;
-  }
+  protected readonly theme = inject(PlatformTheme);
 }
