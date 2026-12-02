@@ -93,13 +93,14 @@ export class PlatformDialog {
   host: { '(document:click)': 'dismissOutside($event)', '(keydown.escape)': 'dismissWithKeyboard($event)' },
   template: `
     <details #details class="platform-dropdown">
-      <summary #trigger class="platform-button">{{ label() }}</summary>
+      <summary #trigger class="platform-button" [attr.aria-label]="accessibleLabel()">{{ label() }}</summary>
       <div class="platform-dropdown__content"><ng-content /></div>
     </details>
   `,
 })
 export class PlatformDropdown {
   readonly label = input.required<string>();
+  readonly accessibleLabel = input<string>();
   private readonly details = viewChild.required<ElementRef<HTMLDetailsElement>>('details');
   private readonly trigger = viewChild.required<ElementRef<HTMLElement>>('trigger');
 
