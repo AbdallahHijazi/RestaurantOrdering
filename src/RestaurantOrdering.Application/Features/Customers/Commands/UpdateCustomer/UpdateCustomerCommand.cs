@@ -1,4 +1,5 @@
 using MediatR;
+using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.Customers.DTOs;
 
 namespace RestaurantOrdering.Application.Features.Customers.Commands.UpdateCustomer;
@@ -8,4 +9,4 @@ public sealed record UpdateCustomerCommand(
     Guid RestaurantId,
     string Name,
     string Phone,
-    string? Email) : IRequest<CustomerDto>;
+    string? Email) : IRequest<CustomerDto>, IRestaurantScopedRequest;

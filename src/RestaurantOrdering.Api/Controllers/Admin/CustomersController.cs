@@ -1,6 +1,8 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RestaurantOrdering.Api.Contracts.Admin.Customers;
+using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.Customers.Commands.CreateCustomer;
 using RestaurantOrdering.Application.Features.Customers.Commands.DeleteCustomer;
 using RestaurantOrdering.Application.Features.Customers.Commands.UpdateCustomer;
@@ -11,6 +13,7 @@ using RestaurantOrdering.Application.Features.Customers.Queries.GetCustomers;
 namespace RestaurantOrdering.Api.Controllers.Admin;
 
 [ApiController]
+[Authorize(Policy = ApplicationPolicies.RestaurantOwnerOnly)]
 [Route("api/v1/admin/restaurants/{restaurantId:guid}/customers")]
 public sealed class CustomersController : ControllerBase
 {
