@@ -1,0 +1,7 @@
+{
+  "/api/v1/platform/**": {
+    "target": "https://localhost:7167",
+    "secure": false,
+    "changeOrigin": false
+  }
+}

@@ -102,12 +102,16 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "port": 4300 },
+          "options": { "port": 4300, "ssl": true, "proxyConfig": "projects/platform-admin/proxy.conf.json" },
           "configurations": {
             "production": { "buildTarget": "platform-admin:build:production" },
             "development": { "buildTarget": "platform-admin:build:development" }
           },
           "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": { "tsConfig": "projects/platform-admin/tsconfig.spec.json" }
         }
       }
     }

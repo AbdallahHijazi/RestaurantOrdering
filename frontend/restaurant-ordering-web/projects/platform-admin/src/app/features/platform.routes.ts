@@ -1,14 +1,17 @@
-import { Routes } from '@angular/router';
-import { platformFeatures } from './platform-features';
+﻿import { Routes } from '@angular/router';
+import { platformPermissionGuard } from '../core/guards/platform-access.guard';
 
 export const platformRoutes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-  ...platformFeatures.map((feature) => ({
-    path: feature.path,
-    data: { feature },
-    loadComponent: feature.path === 'dashboard'
-      ? () => import('./dashboard/dashboard-page').then((module) => module.DashboardPage)
-      : () => import('./feature-placeholder').then((module) => module.FeaturePlaceholder),
-  })),
+  { path: '', pathMatch: 'full', redirectTo: 'profile' },
+  {
+    path: 'dashboard',
+    canMatch: [platformPermissionGuard('platform.dashboard.view', '/api/v1/platform/dashboard')],
+    loadComponent: () => import('./dashboard/dashboard-page').then((module) => module.DashboardPage),
+  },
+  {
+    path: 'profile',
+    canMatch: [platformPermissionGuard('platform.profile.read')],
+    loadComponent: () => import('./profile/platform-profile-page').then((module) => module.PlatformProfilePage),
+  },
   { path: '**', redirectTo: '/404' },
 ];

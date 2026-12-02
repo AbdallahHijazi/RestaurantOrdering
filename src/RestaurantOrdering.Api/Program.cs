@@ -1,4 +1,4 @@
-using System.Threading.RateLimiting;
+﻿using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -12,10 +12,12 @@ using RestaurantOrdering.Infrastructure.Authentication;
 using RestaurantOrdering.Infrastructure;
 using RestaurantOrdering.Infrastructure.Persistence.Seed;
 using Microsoft.IdentityModel.Tokens;
+using RestaurantOrdering.Infrastructure.PlatformAuthentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddPlatformAuthentication(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddEndpointsApiExplorer();
@@ -92,6 +94,12 @@ builder.Services.AddRateLimiter(options =>
     options.OnRejected = async (context, cancellationToken) =>
     {
         var httpContext = context.HttpContext;
+        if (PlatformAuthenticationExtensions.IsPlatformPath(httpContext.Request.Path))
+        {
+            httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("PlatformSecurity")
+                .LogWarning("Platform request rate limited. Trace {TraceId}.", httpContext.TraceIdentifier);
+        }
+
 
         httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         httpContext.Response.ContentType = "application/problem+json";
@@ -217,13 +225,27 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (args is ["--bootstrap-platform-owner"])
+{
+    var bootstrapEmail = Environment.GetEnvironmentVariable("PLATFORM_BOOTSTRAP_EMAIL") ?? "";
+    var bootstrapPassword = Environment.GetEnvironmentVariable("PLATFORM_BOOTSTRAP_PASSWORD") ?? "";
+    await using var scope = app.Services.CreateAsyncScope();
+    var bootstrap = scope.ServiceProvider.GetRequiredService<PlatformOwnerBootstrapper>();
+    Environment.ExitCode = await bootstrap.CreateAsync(bootstrapEmail, bootstrapPassword) ? 0 : 1;
+    return;
+}
+
+
 // Configure the HTTP request pipeline.
 
 app.UseSwagger();
 app.UseSwaggerUI();
 
 
-app.UseCors("Frontend");
+app.UseWhen(context => PlatformAuthenticationExtensions.IsPlatformPath(context.Request.Path),
+    platform => platform.UseCors(PlatformAuthenticationExtensions.CorsPolicy));
+app.UseWhen(context => !PlatformAuthenticationExtensions.IsPlatformPath(context.Request.Path),
+    restaurants => restaurants.UseCors("Frontend"));
 app.UseApiExceptionHandling();
 if (app.Environment.IsDevelopment())
 {
@@ -243,7 +265,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().AddPlatformAuthorizationBoundary();
 
 await app.Services.InitializeApplicationRolesAsync();
 
