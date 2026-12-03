@@ -153,11 +153,401 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiBudgetEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(140)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Scope")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("Threshold")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAt", "Id");
+
+                    b.HasIndex("Period", "OccurredAt");
+
+                    b.ToTable("AiBudgetEvents");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiBudgetPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<byte>("Mode")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long?>("OperationLimit")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Scope")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal?>("SpendingLimit")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<long?>("TokenLimit")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("Scope", "RestaurantId", "Period")
+                        .IsUnique();
+
+                    b.ToTable("AiBudgetPolicies", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiBudgetPolicies_Limits", "([Mode] = 1 AND [SpendingLimit] IS NOT NULL AND [SpendingLimit] >= 0 OR [Mode] IN (2, 3, 4) AND [SpendingLimit] IS NULL) AND ([TokenLimit] IS NULL OR [TokenLimit] >= 0) AND ([OperationLimit] IS NULL OR [OperationLimit] >= 0)");
+
+                            t.HasCheckConstraint("CK_AiBudgetPolicies_Period", "SUBSTRING(CAST([Period] AS char(10)), 9, 2) = '01'");
+
+                            t.HasCheckConstraint("CK_AiBudgetPolicies_Scope", "([Scope] = 3 AND [RestaurantId] IS NOT NULL) OR ([Scope] IN (1, 2) AND [RestaurantId] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiBudgetReservation", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountingCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<DateTime>("AuthorizedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("CachedRate")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<decimal?>("ConsumedAmount")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<long?>("ConsumedTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DecisionCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal?>("InputRate")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<decimal?>("OutputRate")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<decimal?>("OverrunAmount")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<long?>("OverrunTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date");
+
+                    b.Property<string>("PriceCurrency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<string>("PriceModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("PriceTier")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("PriceVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal?>("ReservedAmount")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<decimal?>("ReservedFxRate")
+                        .HasPrecision(20, 10)
+                        .HasColumnType("decimal(20,10)");
+
+                    b.Property<string>("ReservedFxVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long?>("ReservedTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("SettledFxRate")
+                        .HasPrecision(20, 10)
+                        .HasColumnType("decimal(20,10)");
+
+                    b.Property<string>("SettledFxVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SettledPricingVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal?>("SettledSourceCost")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<string>("SettledSourceCurrency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<byte>("State")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal?>("Write12HourRate")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<decimal?>("Write30MinuteRate")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("Period", "State");
+
+                    b.HasIndex("State", "Period");
+
+                    b.ToTable("AiBudgetReservations", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiBudgetReservations_Amounts", "([ReservedAmount] IS NULL OR [ReservedAmount] >= 0) AND ([ConsumedAmount] IS NULL OR [ConsumedAmount] >= 0) AND ([ReservedTokens] IS NULL OR [ReservedTokens] >= 0) AND ([ConsumedTokens] IS NULL OR [ConsumedTokens] >= 0) AND ([OverrunAmount] IS NULL OR [OverrunAmount] >= 0) AND ([OverrunTokens] IS NULL OR [OverrunTokens] >= 0)");
+
+                            t.HasCheckConstraint("CK_AiBudgetReservations_Period", "SUBSTRING(CAST([Period] AS char(10)), 9, 2) = '01'");
+
+                            t.HasCheckConstraint("CK_AiBudgetReservations_SourceCost", "([SettledSourceCost] IS NULL AND [SettledSourceCurrency] IS NULL AND [SettledPricingVersion] IS NULL) OR ([SettledSourceCost] IS NOT NULL AND [SettledSourceCost] >= 0 AND [SettledSourceCurrency] IS NOT NULL AND [SettledPricingVersion] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AiBudgetReservations_State", "[State] IN (1, 2, 3, 4, 5) AND ([State] <> 3 OR [ConsumedAmount] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiUsageOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("CacheWrite12HourPerMillion")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<int?>("CacheWrite12HourTokens")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("CacheWrite30MinutePerMillion")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<int?>("CacheWrite30MinuteTokens")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CacheWriteTokens")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("CachedInputPerMillion")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<int?>("CachedInputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Category")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<DateTime?>("DispatchedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("EstimatedCost")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("decimal(24,12)");
+
+                    b.Property<decimal?>("InputPerMillion")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Outcome")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal?>("OutputPerMillion")
+                        .HasPrecision(16, 8)
+                        .HasColumnType("decimal(16,8)");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PricingVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ProviderRequestId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ProviderResponseId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("ReasoningOutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReportedModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedModel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ServiceTier")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<int?>("TotalTokens")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("TranslationDisposition")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("TranslationJobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("UsageStatus")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DispatchedAt")
+                        .HasFilter("[DispatchedAt] IS NOT NULL");
+
+                    b.HasIndex("RequestedAt");
+
+                    b.HasIndex("RestaurantId", "RequestedAt");
+
+                    b.HasIndex("TranslationJobId", "AttemptId");
+
+                    b.HasIndex("TranslationJobId", "AttemptNumber");
+
+                    b.HasIndex("TranslationJobId", "RestaurantId");
+
+                    b.ToTable("AiUsageOperations", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiUsageOperations_AttemptNumber", "[AttemptNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_AiUsageOperations_Completion", "([Outcome] = 1 AND [CompletedAt] IS NULL) OR ([Outcome] <> 1 AND [CompletedAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AiUsageOperations_Dispatch", "([DispatchedAt] IS NULL OR [DispatchedAt] >= [RequestedAt]) AND ([CompletedAt] IS NULL OR ([DispatchedAt] IS NOT NULL AND [CompletedAt] >= [DispatchedAt]))");
+
+                            t.HasCheckConstraint("CK_AiUsageOperations_EstimatedCost", "[EstimatedCost] IS NULL OR ([EstimatedCost] >= 0 AND [PricingVersion] IS NOT NULL AND [Currency] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Category", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ContentVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -198,7 +588,101 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RestaurantId", "IsActive", "IsDeleted");
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_ContentVersion", "\"ContentVersion\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.CategoryTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("DraftGeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DraftLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("DraftSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("DraftSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("DraftStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("PublishedSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("PublishedSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("LocaleCode");
+
+                    b.HasIndex("CategoryId", "LocaleCode")
+                        .IsUnique();
+
+                    b.ToTable("CategoryTranslations", t =>
+                        {
+                            t.HasCheckConstraint("CK_CategoryTranslations_Description", "\"Description\" IS NULL OR \"Description\" <> ''");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_DraftContent", "\"DraftStatus\" IS NULL OR (\"DraftName\" IS NOT NULL OR \"DraftDescription\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_DraftSourceVersion", "\"DraftSourceVersion\" IS NULL OR \"DraftSourceVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_DraftStatus", "\"DraftStatus\" IS NULL OR \"DraftStatus\" <> 3");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_LocaleCode", "\"LocaleCode\" <> ''");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_Name", "\"Name\" IS NULL OR \"Name\" <> ''");
+
+                            t.HasCheckConstraint("CK_CategoryTranslations_PublishedSourceVersion", "\"PublishedSourceVersion\" IS NULL OR \"PublishedSourceVersion\" >= 1");
+                        });
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Customer", b =>
@@ -239,6 +723,124 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Customers");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.LocaleDefinition", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte>("Direction")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("NativeName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("LocaleDefinitions", t =>
+                        {
+                            t.HasCheckConstraint("CK_LocaleDefinitions_Code", "\"Code\" <> ''");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "ar",
+                            Direction = (byte)2,
+                            DisplayName = "Arabic",
+                            IsEnabled = true,
+                            NativeName = "العربية",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Code = "en",
+                            Direction = (byte)1,
+                            DisplayName = "English",
+                            IsEnabled = true,
+                            NativeName = "English",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Code = "fr",
+                            Direction = (byte)1,
+                            DisplayName = "French",
+                            IsEnabled = true,
+                            NativeName = "Français",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Code = "de",
+                            Direction = (byte)1,
+                            DisplayName = "German",
+                            IsEnabled = true,
+                            NativeName = "Deutsch",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Code = "es",
+                            Direction = (byte)1,
+                            DisplayName = "Spanish",
+                            IsEnabled = true,
+                            NativeName = "Español",
+                            SortOrder = 5
+                        },
+                        new
+                        {
+                            Code = "it",
+                            Direction = (byte)1,
+                            DisplayName = "Italian",
+                            IsEnabled = true,
+                            NativeName = "Italiano",
+                            SortOrder = 6
+                        },
+                        new
+                        {
+                            Code = "tr",
+                            Direction = (byte)1,
+                            DisplayName = "Turkish",
+                            IsEnabled = true,
+                            NativeName = "Türkçe",
+                            SortOrder = 7
+                        },
+                        new
+                        {
+                            Code = "fa",
+                            Direction = (byte)2,
+                            DisplayName = "Persian",
+                            IsEnabled = true,
+                            NativeName = "فارسی",
+                            SortOrder = 8
+                        },
+                        new
+                        {
+                            Code = "he",
+                            Direction = (byte)2,
+                            DisplayName = "Hebrew",
+                            IsEnabled = true,
+                            NativeName = "עברית",
+                            SortOrder = 9
+                        });
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MediaFile", b =>
@@ -300,7 +902,7 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.ToTable("MediaFiles", t =>
                         {
-                            t.HasCheckConstraint("CK_MediaFiles_FileSizeBytes", "[FileSizeBytes] >= 0");
+                            t.HasCheckConstraint("CK_MediaFiles_FileSizeBytes", "\"FileSizeBytes\" >= 0");
                         });
                 });
 
@@ -313,6 +915,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ContentVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -323,6 +930,9 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<string>("DescriptionEn")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Discount")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal?>("DiscountPrice")
                         .HasPrecision(10, 2)
@@ -359,8 +969,20 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("SizeDiscountMode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sizes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("UniformDiscount")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("UsesSizes")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -374,11 +996,235 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.ToTable("MenuItems", t =>
                         {
-                            t.HasCheckConstraint("CK_MenuItems_DiscountPrice", "[DiscountPrice] IS NULL OR [DiscountPrice] >= 0");
+                            t.HasCheckConstraint("CK_MenuItems_ContentVersion", "\"ContentVersion\" >= 1");
 
-                            t.HasCheckConstraint("CK_MenuItems_DiscountPrice_NotGreaterThanPrice", "[DiscountPrice] IS NULL OR [DiscountPrice] <= [Price]");
+                            t.HasCheckConstraint("CK_MenuItems_DiscountPrice", "\"DiscountPrice\" IS NULL OR \"DiscountPrice\" >= 0");
 
-                            t.HasCheckConstraint("CK_MenuItems_Price", "[Price] >= 0");
+                            t.HasCheckConstraint("CK_MenuItems_DiscountPrice_NotGreaterThanPrice", "\"DiscountPrice\" IS NULL OR \"DiscountPrice\" <= \"Price\"");
+
+                            t.HasCheckConstraint("CK_MenuItems_Price", "\"Price\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemSizeLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRetired")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("SizeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceLocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceLocaleCode");
+
+                    b.HasIndex("MenuItemId", "SizeId")
+                        .IsUnique();
+
+                    b.ToTable("MenuItemSizeLabels", t =>
+                        {
+                            t.HasCheckConstraint("CK_MenuItemSizeLabels_ContentVersion", "[ContentVersion] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemSizeTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DraftGeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DraftLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("DraftSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("DraftSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("DraftStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("MenuItemSizeLabelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("PublishedSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("PublishedSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("LocaleCode");
+
+                    b.HasIndex("MenuItemSizeLabelId", "LocaleCode")
+                        .IsUnique();
+
+                    b.ToTable("MenuItemSizeTranslations", t =>
+                        {
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_DraftContent", "[DraftStatus] IS NULL OR ([DraftName] IS NOT NULL AND [DraftName] <> '')");
+
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_DraftSourceVersion", "\"DraftSourceVersion\" IS NULL OR \"DraftSourceVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_DraftStatus", "\"DraftStatus\" IS NULL OR \"DraftStatus\" <> 3");
+
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_LocaleCode", "\"LocaleCode\" <> ''");
+
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_Name", "\"Name\" IS NULL OR \"Name\" <> ''");
+
+                            t.HasCheckConstraint("CK_MenuItemSizeTranslations_PublishedSourceVersion", "\"PublishedSourceVersion\" IS NULL OR \"PublishedSourceVersion\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("DraftGeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DraftLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("DraftSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("DraftSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("DraftStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("PublishedSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("PublishedSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("LocaleCode");
+
+                    b.HasIndex("MenuItemId", "LocaleCode")
+                        .IsUnique();
+
+                    b.ToTable("MenuItemTranslations", t =>
+                        {
+                            t.HasCheckConstraint("CK_MenuItemTranslations_Description", "\"Description\" IS NULL OR \"Description\" <> ''");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_DraftContent", "\"DraftStatus\" IS NULL OR (\"DraftName\" IS NOT NULL OR \"DraftDescription\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_DraftSourceVersion", "\"DraftSourceVersion\" IS NULL OR \"DraftSourceVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_DraftStatus", "\"DraftStatus\" IS NULL OR \"DraftStatus\" <> 3");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_LocaleCode", "\"LocaleCode\" <> ''");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_Name", "\"Name\" IS NULL OR \"Name\" <> ''");
+
+                            t.HasCheckConstraint("CK_MenuItemTranslations_PublishedSourceVersion", "\"PublishedSourceVersion\" IS NULL OR \"PublishedSourceVersion\" >= 1");
                         });
                 });
 
@@ -419,6 +1265,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<bool>("FallbackApplied")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("GuestName")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -426,6 +1277,14 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<string>("GuestPhone")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("IdempotencyRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -445,12 +1304,26 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<byte>("OrderType")
                         .HasColumnType("tinyint");
 
+                    b.Property<string>("RequestedLocale")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ResolvedLocale")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("ar");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
+
+                    b.Property<Guid?>("TableId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("TaxAmount")
                         .HasPrecision(10, 2)
@@ -469,7 +1342,13 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GuestPhone");
 
+                    b.HasIndex("TableId");
+
                     b.HasIndex("RestaurantId", "CreatedAt");
+
+                    b.HasIndex("RestaurantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.HasIndex("RestaurantId", "OrderNumber")
                         .IsUnique();
@@ -478,19 +1357,19 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Orders", t =>
                         {
-                            t.HasCheckConstraint("CK_Orders_DeliveryFee", "[DeliveryFee] >= 0");
+                            t.HasCheckConstraint("CK_Orders_DeliveryFee", "\"DeliveryFee\" >= 0");
 
-                            t.HasCheckConstraint("CK_Orders_DiscountAmount", "[DiscountAmount] >= 0");
+                            t.HasCheckConstraint("CK_Orders_DiscountAmount", "\"DiscountAmount\" >= 0");
 
-                            t.HasCheckConstraint("CK_Orders_OrderStatus", "[OrderStatus] IN (1, 2, 3, 4, 5)");
+                            t.HasCheckConstraint("CK_Orders_OrderStatus", "\"OrderStatus\" IN (1, 2, 3, 4, 5)");
 
-                            t.HasCheckConstraint("CK_Orders_OrderType", "[OrderType] IN (1, 2)");
+                            t.HasCheckConstraint("CK_Orders_OrderType", "\"OrderType\" IN (1, 2, 3)");
 
-                            t.HasCheckConstraint("CK_Orders_Subtotal", "[Subtotal] >= 0");
+                            t.HasCheckConstraint("CK_Orders_Subtotal", "\"Subtotal\" >= 0");
 
-                            t.HasCheckConstraint("CK_Orders_TaxAmount", "[TaxAmount] >= 0");
+                            t.HasCheckConstraint("CK_Orders_TaxAmount", "\"TaxAmount\" >= 0");
 
-                            t.HasCheckConstraint("CK_Orders_TotalAmount", "[TotalAmount] >= 0");
+                            t.HasCheckConstraint("CK_Orders_TotalAmount", "\"TotalAmount\" >= 0");
                         });
                 });
 
@@ -500,8 +1379,31 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("AppliedDiscountType")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("AppliedDiscountValue")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("BaseUnitPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("DisplayedItemName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("DisplayedLocale")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("ar");
 
                     b.Property<string>("ItemNameAr")
                         .IsRequired()
@@ -515,6 +1417,9 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("MenuItemId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("MenuItemSizeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -525,7 +1430,15 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("SizeName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<decimal>("TotalPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("UnitDiscountAmount")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
@@ -544,11 +1457,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OrderItems", t =>
                         {
-                            t.HasCheckConstraint("CK_OrderItems_Quantity", "[Quantity] > 0");
+                            t.HasCheckConstraint("CK_OrderItems_Quantity", "\"Quantity\" > 0");
 
-                            t.HasCheckConstraint("CK_OrderItems_TotalPrice", "[TotalPrice] >= 0");
+                            t.HasCheckConstraint("CK_OrderItems_TotalPrice", "\"TotalPrice\" >= 0");
 
-                            t.HasCheckConstraint("CK_OrderItems_UnitPrice", "[UnitPrice] >= 0");
+                            t.HasCheckConstraint("CK_OrderItems_UnitPrice", "\"UnitPrice\" >= 0");
                         });
                 });
 
@@ -589,7 +1502,7 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.ToTable("QrCodes", t =>
                         {
-                            t.HasCheckConstraint("CK_QrCodes_QrType", "[QrType] IN (1, 2)");
+                            t.HasCheckConstraint("CK_QrCodes_QrType", "\"QrType\" IN (1, 2)");
                         });
                 });
 
@@ -599,6 +1512,13 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AccentColor")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)")
+                        .HasDefaultValue("#B8663F");
+
                     b.Property<string>("AddressAr")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -606,6 +1526,22 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<string>("AddressEn")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ContentVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<Guid?>("CoverImageFileId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -617,6 +1553,10 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<string>("DescriptionEn")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -647,6 +1587,10 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PhoneCountryCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -666,6 +1610,8 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CoverImageFileId");
+
                     b.HasIndex("LogoFileId");
 
                     b.HasIndex("OwnerId");
@@ -673,7 +1619,10 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("Restaurants");
+                    b.ToTable("Restaurants", t =>
+                        {
+                            t.HasCheckConstraint("CK_Restaurants_ContentVersion", "\"ContentVersion\" >= 1");
+                        });
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantSettings", b =>
@@ -689,6 +1638,13 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("DefaultLocale")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("ar");
 
                     b.Property<decimal>("DeliveryFee")
                         .HasPrecision(10, 2)
@@ -716,6 +1672,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<byte>("TranslationMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)2);
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -724,16 +1685,421 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DefaultLocale");
+
                     b.HasIndex("RestaurantId")
                         .IsUnique();
 
                     b.ToTable("RestaurantSettings", t =>
                         {
-                            t.HasCheckConstraint("CK_RestaurantSettings_DeliveryFee", "[DeliveryFee] >= 0");
+                            t.HasCheckConstraint("CK_RestaurantSettings_DefaultLocale", "\"DefaultLocale\" <> ''");
 
-                            t.HasCheckConstraint("CK_RestaurantSettings_MinimumOrderAmount", "[MinimumOrderAmount] >= 0");
+                            t.HasCheckConstraint("CK_RestaurantSettings_DeliveryFee", "\"DeliveryFee\" >= 0");
 
-                            t.HasCheckConstraint("CK_RestaurantSettings_TaxRate", "[TaxRate] >= 0 AND [TaxRate] <= 100");
+                            t.HasCheckConstraint("CK_RestaurantSettings_MinimumOrderAmount", "\"MinimumOrderAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_RestaurantSettings_TaxRate", "\"TaxRate\" >= 0 AND \"TaxRate\" <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantSupportedLocale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsPubliclyActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("LocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("PreparationLastAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PreparationMenuCursor")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("PreparationNextAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PreparationRetryAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PreparationSizeCursor")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("PreparationSizesScanned")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("PreparationStartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocaleCode");
+
+                    b.HasIndex("PreparationNextAt");
+
+                    b.HasIndex("RestaurantId", "LocaleCode")
+                        .IsUnique();
+
+                    b.ToTable("RestaurantSupportedLocales", t =>
+                        {
+                            t.HasCheckConstraint("CK_RestaurantSupportedLocales_LocaleCode", "\"LocaleCode\" <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantTable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsArchived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PublicToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Zone")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicToken")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId");
+
+                    b.ToTable("RestaurantTables");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("DraftDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("DraftGeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DraftLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DraftName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("DraftSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("DraftSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("DraftStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("PublishedSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("PublishedSourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("LocaleCode");
+
+                    b.HasIndex("RestaurantId", "LocaleCode")
+                        .IsUnique();
+
+                    b.ToTable("RestaurantTranslations", t =>
+                        {
+                            t.HasCheckConstraint("CK_RestaurantTranslations_Address", "\"Address\" IS NULL OR \"Address\" <> ''");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_Description", "\"Description\" IS NULL OR \"Description\" <> ''");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_DraftContent", "\"DraftStatus\" IS NULL OR (\"DraftName\" IS NOT NULL OR \"DraftDescription\" IS NOT NULL OR \"DraftAddress\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_DraftSourceVersion", "\"DraftSourceVersion\" IS NULL OR \"DraftSourceVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_DraftStatus", "\"DraftStatus\" IS NULL OR \"DraftStatus\" <> 3");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_LocaleCode", "\"LocaleCode\" <> ''");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_Name", "\"Name\" IS NULL OR \"Name\" <> ''");
+
+                            t.HasCheckConstraint("CK_RestaurantTranslations_PublishedSourceVersion", "\"PublishedSourceVersion\" IS NULL OR \"PublishedSourceVersion\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantUserPermissionGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("GrantedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Permission")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrantedByUserId");
+
+                    b.HasIndex("RestaurantId", "UserId");
+
+                    b.HasIndex("UserId", "RestaurantId", "Permission")
+                        .IsUnique();
+
+                    b.ToTable("RestaurantUserPermissionGrants", t =>
+                        {
+                            t.HasCheckConstraint("CK_RestaurantUserPermissionGrants_Permission", "\"Permission\" >= 1 AND \"Permission\" <= 9");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.TranslationAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("EntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("EntityType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LocaleCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("RestaurantId", "CreatedAt");
+
+                    b.ToTable("TranslationAuditLogs");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.TranslationJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("BudgetDeferred")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ClaimedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("EntityType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("LeaseExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(3);
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceLocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("SourceVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<string>("TargetLocaleCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("WorkerId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("SourceLocaleCode");
+
+                    b.HasIndex("TargetLocaleCode");
+
+                    b.HasIndex("Status", "LeaseExpiresAt");
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.HasIndex("BudgetDeferred", "RestaurantId", "NextAttemptAt")
+                        .HasFilter("[BudgetDeferred] = 1");
+
+                    b.ToTable("TranslationJobs", t =>
+                        {
+                            t.HasCheckConstraint("CK_TranslationJobs_AttemptCount", "\"AttemptCount\" >= 0");
+
+                            t.HasCheckConstraint("CK_TranslationJobs_MaxAttempts", "\"MaxAttempts\" >= 1");
+
+                            t.HasCheckConstraint("CK_TranslationJobs_SourceLocaleCode", "\"SourceLocaleCode\" <> ''");
+
+                            t.HasCheckConstraint("CK_TranslationJobs_SourceVersion", "\"SourceVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_TranslationJobs_TargetLocaleCode", "\"TargetLocaleCode\" <> ''");
                         });
                 });
 
@@ -875,6 +2241,41 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiBudgetPolicy", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiBudgetReservation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.AiUsageOperation", "Operation")
+                        .WithOne("BudgetReservation")
+                        .HasForeignKey("RestaurantOrdering.Domain.Entities.AiBudgetReservation", "OperationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Operation");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiUsageOperation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.TranslationJob", null)
+                        .WithMany()
+                        .HasForeignKey("TranslationJobId", "RestaurantId")
+                        .HasPrincipalKey("Id", "RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Category", b =>
                 {
                     b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
@@ -884,6 +2285,30 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.CategoryTranslation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "Locale")
+                        .WithMany()
+                        .HasForeignKey("LocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Locale");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Customer", b =>
@@ -934,6 +2359,73 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Navigation("Restaurant");
                 });
 
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemSizeLabel", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.MenuItem", "MenuItem")
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "SourceLocale")
+                        .WithMany()
+                        .HasForeignKey("SourceLocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MenuItem");
+
+                    b.Navigation("SourceLocale");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemSizeTranslation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "Locale")
+                        .WithMany()
+                        .HasForeignKey("LocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.MenuItemSizeLabel", "SizeLabel")
+                        .WithMany()
+                        .HasForeignKey("MenuItemSizeLabelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Locale");
+
+                    b.Navigation("SizeLabel");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.MenuItemTranslation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "Locale")
+                        .WithMany()
+                        .HasForeignKey("LocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.MenuItem", "MenuItem")
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Locale");
+
+                    b.Navigation("MenuItem");
+                });
+
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Order", b =>
                 {
                     b.HasOne("RestaurantOrdering.Domain.Entities.Customer", "Customer")
@@ -947,9 +2439,16 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("RestaurantOrdering.Domain.Entities.RestaurantTable", "Table")
+                        .WithMany("Orders")
+                        .HasForeignKey("TableId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("Customer");
 
                     b.Navigation("Restaurant");
+
+                    b.Navigation("Table");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.OrderItem", b =>
@@ -990,6 +2489,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Restaurant", b =>
                 {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.MediaFile", "CoverImageFile")
+                        .WithMany()
+                        .HasForeignKey("CoverImageFileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RestaurantOrdering.Domain.Entities.MediaFile", "LogoFile")
                         .WithMany()
                         .HasForeignKey("LogoFileId")
@@ -1001,11 +2505,19 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("CoverImageFile");
+
                     b.Navigation("LogoFile");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantSettings", b =>
                 {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultLocale")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
                         .WithOne("Settings")
                         .HasForeignKey("RestaurantOrdering.Domain.Entities.RestaurantSettings", "RestaurantId")
@@ -1013,6 +2525,125 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantSupportedLocale", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "Locale")
+                        .WithMany()
+                        .HasForeignKey("LocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Locale");
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantTable", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany("Tables")
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantTranslation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "Locale")
+                        .WithMany()
+                        .HasForeignKey("LocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Locale");
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantUserPermissionGrant", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("GrantedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.TranslationAuditLog", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.TranslationJob", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "SourceLocale")
+                        .WithMany()
+                        .HasForeignKey("SourceLocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOrdering.Domain.Entities.LocaleDefinition", "TargetLocale")
+                        .WithMany()
+                        .HasForeignKey("TargetLocaleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+
+                    b.Navigation("SourceLocale");
+
+                    b.Navigation("TargetLocale");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", b =>
@@ -1023,6 +2654,11 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AssignedRestaurant");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.AiUsageOperation", b =>
+                {
+                    b.Navigation("BudgetReservation");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Domain.Entities.Category", b =>
@@ -1055,6 +2691,13 @@ namespace RestaurantOrdering.Infrastructure.Persistence.Migrations
                     b.Navigation("QrCodes");
 
                     b.Navigation("Settings");
+
+                    b.Navigation("Tables");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Domain.Entities.RestaurantTable", b =>
+                {
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Infrastructure.Identity.ApplicationUser", b =>

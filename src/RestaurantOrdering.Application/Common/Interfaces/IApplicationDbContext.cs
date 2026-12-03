@@ -14,6 +14,21 @@ public interface IApplicationDbContext
     DbSet<OrderItem> OrderItems { get; }
     DbSet<MediaFile> MediaFiles { get; }
     DbSet<QrCode> QrCodes { get; }
+    DbSet<RestaurantTable> RestaurantTables { get; }
+    DbSet<LocaleDefinition> LocaleDefinitions { get; }
+    DbSet<RestaurantSupportedLocale> RestaurantSupportedLocales { get; }
+    DbSet<RestaurantTranslation> RestaurantTranslations { get; }
+    DbSet<CategoryTranslation> CategoryTranslations { get; }
+    DbSet<MenuItemTranslation> MenuItemTranslations { get; }
+    DbSet<MenuItemSizeLabel> MenuItemSizeLabels { get; }
+    DbSet<MenuItemSizeTranslation> MenuItemSizeTranslations { get; }
+    DbSet<TranslationJob> TranslationJobs { get; }
+    DbSet<AiUsageOperation> AiUsageOperations { get; }
+    DbSet<TranslationAuditLog> TranslationAuditLogs { get; }
+    DbSet<RestaurantUserPermissionGrant> RestaurantUserPermissionGrants { get; }
+
+    Task<T> ExecuteTranslationWriteAsync<T>(Func<Task<T>> write, CancellationToken cancellationToken);
+    Task<bool> LockTranslationJobAsync(TranslationJob job, DateTime utcNow, CancellationToken cancellationToken);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

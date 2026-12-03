@@ -1,4 +1,5 @@
 using MediatR;
+using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.QrCodes.DTOs;
 
 namespace RestaurantOrdering.Application.Features.QrCodes.Commands.CreateMenuQrCode;
@@ -6,4 +7,4 @@ namespace RestaurantOrdering.Application.Features.QrCodes.Commands.CreateMenuQrC
 public sealed record CreateMenuQrCodeCommand(
     Guid RestaurantId,
     string TargetUrl,
-    bool IsActive = true) : IRequest<QrCodeDto>;
+    bool IsActive = true) : IRequest<QrCodeDto>, IRestaurantScopedRequest;

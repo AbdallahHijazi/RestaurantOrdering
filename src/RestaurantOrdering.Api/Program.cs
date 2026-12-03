@@ -1,20 +1,91 @@
-using System.Threading.RateLimiting;
+﻿using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Hosting;
+using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application;
 using RestaurantOrdering.Api.Extensions;
+using RestaurantOrdering.Api.Services;
+using RestaurantOrdering.Application.Common.Interfaces;
+using RestaurantOrdering.Infrastructure.Authentication;
 using RestaurantOrdering.Infrastructure;
 using RestaurantOrdering.Infrastructure.Persistence.Seed;
+using Microsoft.IdentityModel.Tokens;
+using RestaurantOrdering.Infrastructure.PlatformAuthentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
 builder.Services.AddControllers();
+builder.Services.AddPlatformAuthentication(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer();
+
+builder.Services
+    .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<Microsoft.Extensions.Options.IOptions<JwtOptions>>((jwtBearerOptions, jwtOptionsAccessor) =>
+    {
+        var jwtOptions = jwtOptionsAccessor.Value;
+
+        if (string.IsNullOrWhiteSpace(jwtOptions.Issuer))
+        {
+            throw new InvalidOperationException("Jwt:Issuer must be configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(jwtOptions.Audience))
+        {
+            throw new InvalidOperationException("Jwt:Audience must be configured.");
+        }
+
+        if (!JwtSigningKeyHelper.TryGetSigningKeyBytes(jwtOptions.SigningKey, out var signingKeyBytes))
+        {
+            throw new InvalidOperationException("Jwt:SigningKey must be configured with at least 32 bytes.");
+        }
+
+        jwtBearerOptions.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetAdministration, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiBudgetAdministrator));
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetRead, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiUsageReader, ApplicationRoles.PlatformAiBudgetAdministrator,
+            ApplicationRoles.PlatformAiBudgetReconciler));
+    options.AddPolicy(ApplicationPolicies.PlatformAiBudgetReconciliation, policy =>
+        policy.RequireRole(ApplicationRoles.PlatformAiBudgetReconciler));
+
+    options.AddPolicy(ApplicationPolicies.RestaurantOwnerOnly, policy =>
+        policy.RequireRole(ApplicationRoles.RestaurantOwner));
+
+    options.AddPolicy(ApplicationPolicies.RestaurantDashboardAccess, policy =>
+        policy.RequireRole(
+            ApplicationRoles.RestaurantOwner,
+            ApplicationRoles.RestaurantManager));
+
+    options.AddPolicy(ApplicationPolicies.KitchenDashboardAccess, policy =>
+        policy.RequireRole(
+            ApplicationRoles.RestaurantOwner,
+            ApplicationRoles.RestaurantManager,
+            ApplicationRoles.KitchenManager));
+});
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -23,6 +94,12 @@ builder.Services.AddRateLimiter(options =>
     options.OnRejected = async (context, cancellationToken) =>
     {
         var httpContext = context.HttpContext;
+        if (PlatformAuthenticationExtensions.IsPlatformPath(httpContext.Request.Path))
+        {
+            httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("PlatformSecurity")
+                .LogWarning("Platform request rate limited. Trace {TraceId}.", httpContext.TraceIdentifier);
+        }
+
 
         httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         httpContext.Response.ContentType = "application/problem+json";
@@ -51,14 +128,22 @@ builder.Services.AddRateLimiter(options =>
             }));
 
     options.AddPolicy("public-order", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
+    {
+        var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var hostEnvironment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+        var useRelaxedTestingRateLimits =
+            hostEnvironment.IsEnvironment("Testing") &&
+            !configuration.GetValue<bool>("Testing:UseStrictRateLimits");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = useRelaxedTestingRateLimits ? 1000 : 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
-            }));
+            });
+    });
 
     options.AddPolicy("admin-upload", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
@@ -69,6 +154,62 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+
+    options.AddPolicy("auth-login", httpContext =>
+    {
+        var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var hostEnvironment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+        var useRelaxedTestingRateLimits =
+            hostEnvironment.IsEnvironment("Testing") &&
+            !configuration.GetValue<bool>("Testing:UseStrictRateLimits");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = useRelaxedTestingRateLimits ? 1000 : 8,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("register-owner", httpContext =>
+    {
+        var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var hostEnvironment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+        var useRelaxedTestingRateLimits =
+            hostEnvironment.IsEnvironment("Testing") &&
+            !configuration.GetValue<bool>("Testing:UseStrictRateLimits");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = useRelaxedTestingRateLimits ? 1000 : 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("restaurant-user-management", httpContext =>
+    {
+        var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var hostEnvironment = httpContext.RequestServices.GetRequiredService<IHostEnvironment>();
+        var useRelaxedTestingRateLimits =
+            hostEnvironment.IsEnvironment("Testing") &&
+            !configuration.GetValue<bool>("Testing:UseStrictRateLimits");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = useRelaxedTestingRateLimits ? 1000 : 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
 });
 
 builder.Services.AddCors(options =>
@@ -84,16 +225,32 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+if (args is ["--bootstrap-platform-owner"])
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    var bootstrapEmail = Environment.GetEnvironmentVariable("PLATFORM_BOOTSTRAP_EMAIL") ?? "";
+    var bootstrapPassword = Environment.GetEnvironmentVariable("PLATFORM_BOOTSTRAP_PASSWORD") ?? "";
+    await using var scope = app.Services.CreateAsyncScope();
+    var bootstrap = scope.ServiceProvider.GetRequiredService<PlatformOwnerBootstrapper>();
+    Environment.ExitCode = await bootstrap.CreateAsync(bootstrapEmail, bootstrapPassword) ? 0 : 1;
+    return;
 }
 
-app.UseCors("Frontend");
+
+// Configure the HTTP request pipeline.
+
+app.UseSwagger();
+app.UseSwaggerUI();
+
+
+app.UseWhen(context => PlatformAuthenticationExtensions.IsPlatformPath(context.Request.Path),
+    platform => platform.UseCors(PlatformAuthenticationExtensions.CorsPolicy));
+app.UseWhen(context => !PlatformAuthenticationExtensions.IsPlatformPath(context.Request.Path),
+    restaurants => restaurants.UseCors("Frontend"));
 app.UseApiExceptionHandling();
-app.UseDevelopmentOnlyAdminAccessGuard();
+if (app.Environment.IsDevelopment())
+{
+    app.UseDevelopmentOnlyAdminAccessGuard();
+}
 app.UseHttpsRedirection();
 
 app.UseStaticFiles(new StaticFileOptions
@@ -104,11 +261,13 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
+app.UseAuthentication();
 app.UseRateLimiter();
-
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().AddPlatformAuthorizationBoundary();
+
+await app.Services.InitializeApplicationRolesAsync();
 
 if (app.Environment.IsDevelopment())
 {

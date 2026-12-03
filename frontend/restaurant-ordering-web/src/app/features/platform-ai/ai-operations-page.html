@@ -1,0 +1,442 @@
+<main class="console" [attr.dir]="locale.direction()" [attr.lang]="locale.locale()">
+  <header class="heading">
+    <div>
+      <p class="context"><app-icon name="shield" />{{ t('إدارة المنصّة', 'Platform administration') }}</p>
+      <h1>{{ t('عمليات الترجمة بالذكاء الاصطناعي', 'AI translation operations') }}</h1>
+      <p>{{ t('الاستخدام والميزانيات والتسويات عبر المطاعم', 'Usage, budgets and reconciliation across restaurants') }}</p>
+    </div>
+    <div class="inline-actions">
+      <button type="button" (click)="locale.toggleLocale()"><bdi>{{ t('English', 'العربية') }}</bdi></button>
+      <button type="button" (click)="refresh()" [disabled]="state().loading"><app-icon name="refresh" />{{ t('تحديث', 'Refresh') }}</button>
+      <button type="button" (click)="signOut()"><app-icon name="logout" />{{ t('خروج', 'Sign out') }}</button>
+    </div>
+  </header>
+
+  <nav class="tabs" [attr.aria-label]="t('أقسام العمليات', 'Operations sections')">
+    @for (section of tabs; track section) {
+      <button type="button" [attr.aria-current]="tab() === section ? 'page' : null" (click)="navigate(section)">
+        {{ t(tabLabels[section][0], tabLabels[section][1]) }}
+      </button>
+    }
+  </nav>
+
+  @if (selectedRestaurant(); as restaurant) {
+    <div class="selection">
+      <strong><bdi>{{ restaurantName(restaurant) }}</bdi></strong>
+      <button type="button" (click)="selectRestaurant(null)">{{ t('عرض جميع المطاعم', 'Show all restaurants') }}</button>
+    </div>
+  }
+
+  @if (tab() !== 'budgets') {
+    <form class="panel filters" [formGroup]="rangeForm" (ngSubmit)="applyFilters()">
+      <div class="filter-heading">
+        <h2>{{ t('نطاق التقرير', 'Reporting period') }} <bdi class="subtle">UTC</bdi></h2>
+        <div class="inline-actions">
+          <button type="button" [attr.aria-pressed]="period() === 'current'" (click)="setPeriod('current')">{{ t('هذا الشهر', 'This month') }}</button>
+          <button type="button" [attr.aria-pressed]="period() === 'previous'" (click)="setPeriod('previous')">{{ t('الشهر السابق', 'Previous month') }}</button>
+          <button type="button" [attr.aria-pressed]="period() === 'custom'" (click)="setPeriod('custom')">{{ t('نطاق مخصّص', 'Custom range') }}</button>
+        </div>
+      </div>
+      <div class="fields">
+        @if (period() === 'custom') {
+          <label>{{ t('من', 'From') }}<input type="date" formControlName="from" /></label>
+          <label>{{ t('إلى، شاملًا', 'Through, inclusive') }}<input type="date" formControlName="through" /></label>
+        }
+        <label>{{ t('المزوّد', 'Provider') }}<input dir="ltr" formControlName="provider" maxlength="32" /></label>
+        <label>{{ t('النموذج', 'Model') }}<input dir="ltr" formControlName="model" maxlength="128" /></label>
+        <label>{{ t('نوع العملية', 'Operation type') }}
+          <select formControlName="category"><option value="">{{ t('الكل', 'All') }}</option>
+            @for (item of categories; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+          </select>
+        </label>
+        <label>{{ t('نتيجة العملية', 'Outcome') }}
+          <select formControlName="outcome"><option value="">{{ t('الكل', 'All') }}</option>
+            @for (item of outcomes; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+          </select>
+        </label>
+        <label>{{ t('الحالة المالية', 'Financial state') }}
+          <select formControlName="financialState"><option value="">{{ t('الكل', 'All') }}</option>
+            @for (item of financialStates; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+          </select>
+        </label>
+        <button type="submit" class="primary">{{ t('تطبيق', 'Apply filters') }}</button>
+      </div>
+      @if (filterError()) { <p class="attention" role="alert">{{ t('اختر فترة من يوم إلى 366 يومًا.', 'Choose a period of 1–366 days.') }}</p> }
+    </form>
+  }
+
+  @if (tab() === 'restaurants') {
+    <form class="panel fields" [formGroup]="directoryForm" (ngSubmit)="searchDirectory()">
+      <label>{{ t('اسم المطعم', 'Restaurant name') }}<input type="search" formControlName="search" maxlength="120" /></label>
+      <label>{{ t('حالة الميزانية الشهرية', 'Monthly budget status') }}
+        <select formControlName="status"><option value="">{{ t('الكل', 'All') }}</option>
+          @for (item of budgetStates; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+        </select>
+      </label>
+      <label>{{ t('الحد الأدنى للتكلفة المقدّرة', 'Minimum estimated spend') }}<input dir="ltr" inputmode="decimal" formControlName="minimumSpend" /></label>
+      <label>{{ t('الترتيب', 'Sort by') }}
+        <select formControlName="sort">
+          <option value="Name">{{ t('الاسم', 'Name') }}</option>
+          <option value="Spending">{{ t('التكلفة', 'Spend') }}</option>
+          <option value="Exposure">{{ t('التعرّض المالي', 'Exposure') }}</option>
+          <option value="LastActivity">{{ t('آخر نشاط', 'Last activity') }}</option>
+        </select>
+      </label>
+      <button type="submit" class="primary" [disabled]="directoryForm.invalid"><app-icon name="search" />{{ t('بحث', 'Search') }}</button>
+    </form>
+  }
+
+  @if (tab() === 'alerts') {
+    <div class="panel fields">
+      <label>{{ t('نوع الحدث', 'Event type') }}
+        <select #kind [value]="auditFilter().kind" (change)="setAudit('kind', kind.value)">
+          <option value="">{{ t('الكل', 'All') }}</option>
+          @for (item of eventKinds; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+        </select>
+      </label>
+      <label>{{ t('نطاق الحدث', 'Event scope') }}
+        <select #eventScope [value]="auditFilter().scope" (change)="setAudit('scope', eventScope.value)">
+          <option value="">{{ t('الكل', 'All') }}</option>
+          @for (item of scopes; track item[0]) {<option [value]="item[0]">{{ t(item[1], item[2]) }}</option>}
+        </select>
+      </label>
+    </div>
+  }
+
+  @if (tab() === 'budgets') {
+    <div class="panel fields">
+      <label>{{ t('نطاق الميزانية', 'Budget scope') }}
+        <select #budgetScope [value]="scope()" (change)="setBudgetScope(budgetScope.value)">
+          <option value="Platform">{{ t('المنصة', 'Platform') }}</option>
+          <option value="RestaurantDefault">{{ t('افتراضية المطاعم', 'Restaurant default') }}</option>
+          <option value="Restaurant">{{ t('ميزانية مطعم محدد', 'Restaurant override') }}</option>
+        </select>
+      </label>
+      <label>{{ t('الشهر المحاسبي', 'Accounting month') }}
+        <input type="month" [value]="policyMonth().slice(0, 7)" #month (change)="setPolicyMonth(month.value)" />
+      </label>
+      @if (scope() === 'Restaurant' && !selectedRestaurant()) {
+        <button type="button" (click)="navigate('restaurants')">{{ t('اختر مطعمًا من الدليل', 'Choose a restaurant from the directory') }}</button>
+      }
+    </div>
+  }
+
+  @if (saved()) {<p class="notice" role="status">{{ t('أكّد الخادم الحفظ.', 'The server confirmed the change.') }}</p>}
+  @if (state().loading) {
+    <app-loading-state class="panel" [locale]="locale" [message]="t('جارٍ تحميل بيانات العمليات…', 'Loading operations data…')" />
+  } @else if (state().error !== undefined) {
+    <app-error-state [showRetry]="state().error !== 403" (retry)="refresh()"
+      [title]="state().error === 403 ? t('يتطلب وصولًا على مستوى المنصّة', 'Platform access is required') : t('تعذّر تحميل التقرير', 'Unable to load the report')" />
+  } @else if (state().data; as data) {
+    @if (data.report; as report) {
+      @if (tab() === 'overview') {
+        <section [attr.aria-label]="t('ملخّص الفترة المحددة', 'Selected period summary')">
+          <div class="section-heading">
+            <div>
+              <h2>{{ report.restaurant ? restaurantName(report.restaurant) : t('نظرة عامة على المنصّة', 'Platform overview') }}</h2>
+              <p>{{ t('التكاليف المحلية تقديرات مبنية على بيانات الاستخدام، وقد تختلف عن فاتورة المزوّد.', 'Local cost estimates use reported usage and may differ from the provider invoice.') }}</p>
+            </div>
+          </div>
+          <div class="metrics">
+            <article><span>{{ t('التكلفة المقدّرة المعروفة', 'Known estimated spend') }}</span><strong data-testid="known-spend"><bdi>{{ money(report.totals.estimatedCost, report.currency) }}</bdi></strong></article>
+            <article><span>{{ t('الرموز المبلّغ عنها', 'Reported tokens') }}</span><strong>{{ number(report.totals.tokens) }}</strong></article>
+            <article><span>{{ t('العمليات المسجّلة', 'Recorded operations') }}</span><strong>{{ number(report.totals.operations) }}</strong></article>
+            <article><span>{{ t('عمليات مُنعت بسبب الميزانية', 'Budget-blocked operations') }}</span><strong>{{ number(report.totals.blocked) }}</strong></article>
+            <article><span>{{ t('عمليات بتكلفة مجهولة', 'Unknown-cost operations') }}</span><strong>{{ number(report.totals.unknownCost) }}</strong></article>
+            <article><span>{{ t('الحجوزات المفتوحة المعروفة للفترة', 'Known open reservations in range') }}</span><strong><bdi>{{ money(report.totals.reserved, report.currency) }}</bdi></strong></article>
+            <article><span>{{ t('حجوزات غير مؤكّدة ضمن الحجوزات المفتوحة', 'Uncertain subset of open reservations') }}</span><strong><bdi>{{ money(report.totals.uncertainReserved, report.currency) }}</bdi></strong><small>{{ number(report.totals.uncertain) }} {{ t('عملية', 'operations') }}</small></article>
+            <article><span>{{ t('تكلفة إعادة المحاولات المقدّرة', 'Estimated retry cost') }}</span><strong><bdi>{{ money(report.totals.retryCost, report.currency) }}</bdi></strong></article>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="section-heading">
+            <div><h2>{{ t('السعة الشهرية للميزانية', 'Monthly budget capacity') }}</h2>
+              <p>{{ date(report.capacity.budget.address.period) }} · {{ t('تشمل كامل الشهر والتعرّض المرحّل', 'Includes the whole month and carried exposure') }}</p></div>
+            <button type="button" (click)="setBudgetScope(report.restaurant ? 'Restaurant' : 'Platform'); navigate('budgets')">{{ t('عرض السياسة', 'View policy') }}</button>
+          </div>
+          <dl class="details">
+            <div><dt>{{ t('سقف الإنفاق', 'Spending limit') }}</dt><dd><bdi>{{ money(report.capacity.budget.policy?.spendingLimit, report.capacity.budget.policyCurrency) }}</bdi></dd></div>
+            <div><dt>{{ t('سعة الإنفاق المتبقية', 'Remaining spending capacity') }}</dt><dd><bdi>{{ money(report.capacity.remaining, report.currency) }}</bdi></dd></div>
+            <div><dt>{{ t('التعرّض المرحّل المعروف', 'Known carried exposure') }}</dt><dd><bdi>{{ money(report.capacity.budget.balance?.carried, report.currency) }}</bdi></dd></div>
+            <div><dt>{{ t('السياسة الفعّالة', 'Effective policy') }}</dt><dd>{{ option(modes, report.capacity.budget.policy?.mode) }} · {{ option(scopes, report.capacity.budget.policyScope) }}</dd></div>
+          </dl>
+        </section>
+      }
+      <section class="charts" [attr.aria-label]="t('اتجاهات الاستخدام', 'Usage trends')">
+        <app-ai-report-chart [title]="t('التكلفة المقدّرة يوميًا', 'Daily estimated spend')" [points]="report.daily" metric="estimatedCost"
+          [currency]="report.currency" [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+        <app-ai-report-chart [title]="t('اتجاه التكلفة المقدّرة شهريًا', 'Monthly estimated spend trend')" [points]="report.monthly" metric="estimatedCost"
+          [currency]="report.currency" [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+        @if (tab() === 'usage') {
+          <app-ai-report-chart [title]="t('الرموز المبلّغ عنها يوميًا', 'Daily reported tokens')" [points]="report.daily" metric="tokens"
+            [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+          <app-ai-report-chart [title]="t('العمليات حسب المزوّد والنموذج', 'Operations by provider and model')" [points]="modelPoints()" metric="operations"
+            [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+          <app-ai-report-chart [title]="t('تكلفة التوليد والتقييم المقدّرة', 'Estimated generation and evaluation spend')" [points]="categoryPoints()" metric="estimatedCost"
+            [currency]="report.currency" [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+          <app-ai-report-chart [title]="t('تكلفة مجهولة حسب اليوم', 'Unknown cost by day')" [points]="report.daily" metric="unknownCost"
+            [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+          <app-ai-report-chart [title]="t('عمليات غير مؤكّدة حسب اليوم', 'Uncertain operations by day')" [points]="report.daily" metric="uncertain"
+            [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+          <app-ai-report-chart [title]="t('التكلفة المقدّرة حسب المطعم', 'Estimated spending by restaurant')" [points]="report.restaurants" metric="estimatedCost"
+            [currency]="report.currency" [locale]="locale.locale()" [emptyText]="t('لا توجد بيانات في الفترة.', 'No data in this period.')" />
+        }
+      </section>
+      @if (report.models.length > 0) {
+        <section class="panel">
+          <h2>{{ t('الاستخدام حسب المزوّد والنموذج ونوع العملية', 'Usage by provider, model and operation') }}</h2>
+          <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('توزيع النماذج', 'Model breakdown')">
+            <table><thead><tr>
+              <th scope="col">{{ t('المزوّد والنموذج', 'Provider and model') }}</th><th scope="col">{{ t('العملية', 'Operation') }}</th>
+              <th scope="col">{{ t('العدد', 'Count') }}</th><th scope="col">{{ t('الرموز', 'Tokens') }}</th>
+              <th scope="col">{{ t('التكلفة المقدّرة', 'Estimated cost') }}</th><th scope="col">{{ t('تكلفة الإعادات المقدّرة', 'Estimated retry cost') }}</th>
+            </tr></thead><tbody>
+              @for (row of report.models; track $index) {
+                <tr><td><bdi>{{ row.provider }} / {{ row.model }}</bdi></td><td>{{ option(categories, row.category) }}</td>
+                  <td>{{ number(row.totals.operations) }}</td><td>{{ number(row.totals.tokens) }}</td>
+                  <td><bdi>{{ money(row.totals.estimatedCost, report.currency) }}</bdi></td><td><bdi>{{ money(row.totals.retryCost, report.currency) }}</bdi></td></tr>
+              }
+            </tbody></table>
+          </div>
+        </section>
+      }
+    }
+    @if (data.restaurants; as results) {
+      <section class="panel">
+        <div class="section-heading">
+          <div><h2>{{ tab() === 'overview' ? t('مطاعم تحتاج متابعة الميزانية', 'Restaurants to watch') : t('دليل استخدام المطاعم', 'Restaurant usage directory') }}</h2>
+            <p>{{ t('الإنفاق للفترة المحددة؛ السعة والتعرّض للشهر المحاسبي المختار.', 'Spend follows the date range; capacity and exposure use the selected accounting month.') }}</p></div>
+          @if (tab() === 'overview') {<button type="button" (click)="navigate('restaurants')">{{ t('فتح الدليل', 'Open directory') }}</button>}
+        </div>
+        @if (results.items.length) {
+          <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('المطاعم', 'Restaurants')">
+            <table><thead><tr>
+              <th scope="col">{{ t('المطعم', 'Restaurant') }}</th><th scope="col">{{ t('السياسة والحالة', 'Policy and status') }}</th>
+              <th scope="col">{{ t('التكلفة المقدّرة', 'Estimated spend') }}</th><th scope="col">{{ t('التعرّض المحجوز', 'Reserved exposure') }}</th>
+              <th scope="col">{{ t('السعة المتبقية', 'Remaining') }}</th><th scope="col">{{ t('نسبة السعة المستخدمة', 'Utilization') }}</th>
+              <th scope="col">{{ t('آخر نشاط', 'Last activity') }}</th><th scope="col">{{ t('تسويات مفتوحة', 'Open cases') }}</th>
+            </tr></thead><tbody>
+              @for (row of results.items; track row.restaurant.id) {
+                <tr><th scope="row"><button type="button" class="text-button" (click)="selectRestaurant(row.restaurant)"><bdi>{{ restaurantName(row.restaurant) }}</bdi></button></th>
+                  <td><span class="badge" [class.attention]="row.status >= 3">{{ option(budgetStates, row.status) }}</span>
+                    <small>{{ option(modes, row.policy?.mode) }} · {{ option(scopes, row.policyScope) }}</small></td>
+                  <td><bdi>{{ money(row.estimatedCost, row.currency) }}</bdi></td><td><bdi>{{ money(row.reserved, row.currency) }}</bdi></td>
+                  <td><bdi>{{ money(row.remaining, row.currency) }}</bdi></td><td>{{ row.utilization === null ? '—' : number(row.utilization, 1) + '%' }}</td>
+                  <td>{{ date(row.lastActivity, true) }}</td><td>{{ number(row.reconciliationCount) }}</td></tr>
+              }
+            </tbody></table>
+          </div>
+        } @else {<app-empty-state [title]="t('لا توجد مطاعم مطابقة', 'No matching restaurants')" />}
+      </section>
+    }
+    @if (data.budget; as budget) {
+      <section class="panel">
+        <div class="section-heading">
+          <div><h2>{{ t('السياسة الحالية', 'Current policy') }}</h2><p>{{ date(budget.address.period) }}</p></div>
+          @if (canEdit() && budget.address.period >= currentMonth && !editingPolicy()) {
+            <button class="primary" type="button" (click)="startPolicy(budget)"><app-icon name="edit" />{{ t('تعديل السياسة', 'Edit policy') }}</button>
+          }
+        </div>
+        <dl class="details">
+          <div><dt>{{ t('وضع الإنفاذ', 'Enforcement mode') }}</dt><dd><bdi>{{ budget.enforcementMode }}</bdi></dd></div>
+          <div><dt>{{ t('السياسة الفعّالة', 'Effective policy') }}</dt><dd>{{ option(modes, budget.policy?.mode) }} · {{ option(scopes, budget.policyScope) }}</dd></div>
+          <div><dt>{{ t('سارية من', 'Effective from') }}</dt><dd>{{ date(budget.policyPeriod) }}</dd></div>
+          <div><dt>{{ t('حد الإنفاق', 'Spending limit') }}</dt><dd><bdi>{{ money(budget.policy?.spendingLimit, budget.policyCurrency) }}</bdi></dd></div>
+          <div><dt>{{ t('حد الرموز', 'Token limit') }}</dt><dd><bdi>{{ budget.policy?.tokenLimitExact ?? '—' }}</bdi></dd></div>
+          <div><dt>{{ t('حد العمليات', 'Operation limit') }}</dt><dd><bdi>{{ budget.policy?.operationLimitExact ?? '—' }}</bdi></dd></div>
+          <div><dt>{{ t('عتبات التنبيه', 'Warning thresholds') }}</dt><dd><bdi>{{ budget.warningThresholds?.length ? budget.warningThresholds?.join('% · ') + '%' : '—' }}</bdi></dd></div>
+        </dl>
+        <p class="subtle">{{ t('يُدار وضع الإنفاذ وعتبات التنبيه من إعدادات المنصة.', 'Enforcement mode and warning thresholds are managed in platform configuration.') }}</p>
+        @if (editingPolicy()) {
+          <form class="edit-form" [formGroup]="policyForm" (ngSubmit)="reviewPolicy(confirmDialog)">
+            <h3>{{ t('السياسة المقترحة', 'Proposed policy') }}</h3>
+            @if (budget.policyCurrency && budget.currency && budget.policyCurrency !== budget.currency) {
+              <p class="attention">{{ t('تختلف عملة السياسة الحالية عن عملة المحاسبة المعتمدة. أدخل حدًا جديدًا بعملة المحاسبة.', 'The existing policy uses a different currency. Enter a new limit in the current accounting currency.') }}</p>
+            }
+            <div class="fields">
+              <label>{{ t('نوع السياسة', 'Policy type') }}
+                <select formControlName="mode">
+                  <option [ngValue]="null">{{ t('اختر سياسة صراحةً', 'Choose a policy explicitly') }}</option>
+                  @for (item of modes; track item[0]) {
+                    @if (item[0] !== 4 || scope() === 'Restaurant') {<option [ngValue]="item[0]">{{ t(item[1], item[2]) }}</option>}
+                  }
+                </select>
+              </label>
+              @if (draftMode() === 1) {
+                <label>{{ t('حد الإنفاق', 'Spending limit') }} <bdi>{{ budget.currency }}</bdi>
+                  <input formControlName="spendingLimit" inputmode="decimal" dir="ltr" />
+                </label>
+              }
+              @if (draftMode() === 1 || draftMode() === 2 || draftMode() === 3) {
+                <label>{{ t('حد الرموز', 'Token limit') }}<input formControlName="tokenLimit" inputmode="numeric" dir="ltr" /></label>
+                <label>{{ t('حد العمليات', 'Operation limit') }}<input formControlName="operationLimit" inputmode="numeric" dir="ltr" /></label>
+              }
+            </div>
+            @if (draftMode() === 4) {
+              <p>{{ t('السياسة الافتراضية التي ستسري', 'Default policy that will apply') }}
+                <strong>{{ option(modes, data.defaultBudget?.policy?.mode) }}</strong>
+                <bdi>{{ money(data.defaultBudget?.policy?.spendingLimit, data.defaultBudget?.policyCurrency) }}</bdi>
+                · {{ t('الرموز', 'Tokens') }} <bdi>{{ data.defaultBudget?.policy?.tokenLimitExact ?? '—' }}</bdi>
+                · {{ t('العمليات', 'Operations') }} <bdi>{{ data.defaultBudget?.policy?.operationLimitExact ?? '—' }}</bdi>
+              </p>
+            }
+            <label>{{ t('سبب التعديل للتدقيق', 'Audit reason') }}<textarea formControlName="reason" maxlength="500" rows="2"></textarea></label>
+            @if (inputIssue()) {<p class="attention" role="alert">{{ t('اختر سياسة وأدخل الحدود المطلوبة وسبب التعديل.', 'Choose a policy and enter the required limits and audit reason.') }}</p>}
+            <div class="inline-actions">
+              <button type="submit" class="primary">{{ t('مراجعة التعديل', 'Review change') }}</button>
+              <button type="button" (click)="editingPolicy.set(false)">{{ t('إلغاء', 'Cancel') }}</button>
+            </div>
+          </form>
+        }
+      </section>
+    }
+
+    @if (data.operations; as results) {
+      <section class="panel">
+        <h2>{{ tab() === 'reconciliation' ? t('الحجوزات والتسويات المالية', 'Financial holds and reconciliation') : t('سجل العمليات', 'Operation ledger') }}</h2>
+        @if (results.items.length) {
+          <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('سجل العمليات', 'Operation ledger')">
+            <table><thead><tr>
+              <th scope="col">{{ t('المطعم والعملية', 'Restaurant and operation') }}</th><th scope="col">{{ t('المزوّد والنموذج', 'Provider and model') }}</th>
+              <th scope="col">{{ t('النتيجة والحالة المالية', 'Outcome and financial state') }}</th><th scope="col">{{ t('الرموز', 'Tokens') }}</th>
+              <th scope="col">{{ t('التكلفة المقدّرة', 'Estimated cost') }}</th><th scope="col">{{ t('قيمة الحجز الأصلية', 'Original reservation') }}</th>
+              <th scope="col">{{ t('وقت الطلب', 'Requested') }}</th>
+            </tr></thead><tbody>
+              @for (operation of results.items; track operation.id) {
+                <tr>
+                  <th scope="row"><button class="text-button" type="button" (click)="selectOperation(operation)"><bdi>{{ restaurantName(operation.restaurant) }}</bdi></button>
+                    <small>{{ option(categories, operation.category) }} · {{ t('محاولة', 'Attempt') }} {{ number(operation.attempt) }}</small></th>
+                  <td><bdi>{{ operation.provider }} / {{ operation.model }}</bdi></td>
+                  <td>{{ option(outcomes, operation.outcome) }}<small>{{ option(financialStates, operation.state) }}</small></td>
+                  <td>{{ number(operation.tokens) }}</td><td><bdi>{{ money(operation.cost, operation.currency) }}</bdi></td>
+                  <td><bdi>{{ money(operation.reserved, operation.currency) }}</bdi></td><td>{{ date(operation.requestedAt, true) }}</td>
+                </tr>
+              }
+            </tbody></table>
+          </div>
+        } @else {<app-empty-state [title]="t('لا توجد عمليات مطابقة', 'No matching operations')" />}
+        @if (activeOperation(); as operation) {
+          <div class="edit-form">
+            <div class="section-heading"><h3>{{ t('تفاصيل العملية', 'Operation details') }}</h3>
+              <button type="button" (click)="activeOperation.set(null)">{{ t('إغلاق التفاصيل', 'Close details') }}</button></div>
+            <dl class="details">
+              <div><dt>{{ t('معرّف العملية', 'Operation ID') }}</dt><dd><bdi>{{ operation.id }}</bdi></dd></div>
+              <div><dt>{{ t('معرّف مهمة الترجمة', 'Translation job ID') }}</dt><dd><bdi>{{ operation.jobId }}</bdi></dd></div>
+              <div><dt>{{ t('معرّف المزوّد', 'Provider request ID') }}</dt><dd><bdi>{{ operation.providerRequestId ?? '—' }}</bdi></dd></div>
+              <div><dt>{{ t('الإذن', 'Authorized') }}</dt><dd>{{ date(operation.authorizedAt, true) }}</dd></div>
+              <div><dt>{{ t('الإرسال', 'Dispatched') }}</dt><dd>{{ date(operation.dispatchedAt, true) }}</dd></div>
+              <div><dt>{{ t('حالة القياس', 'Usage status') }}</dt><dd>{{ option(usageStates, operation.usageStatus) }}</dd></div>
+              <div><dt>{{ t('رموز الإدخال والإخراج', 'Input and output tokens') }}</dt><dd>{{ number(operation.inputTokens) }} / {{ number(operation.outputTokens) }}</dd></div>
+              <div><dt>{{ t('التكلفة بعملة المصدر', 'Estimated source cost') }}</dt><dd><bdi>{{ money(operation.sourceCost, operation.sourceCurrency) }}</bdi></dd></div>
+              <div><dt>{{ t('التجاوز المقدّر', 'Estimated overrun') }}</dt><dd><bdi>{{ money(operation.overrun, operation.currency) }}</bdi></dd></div>
+              <div><dt>{{ t('رمز قرار الميزانية', 'Budget decision code') }}</dt><dd><bdi>{{ operation.decision ?? '—' }}</bdi></dd></div>
+            </dl>
+            @if (tab() === 'reconciliation' && canReconcile() && operation.reconciliationVersion) {
+              <form [formGroup]="reconcileForm" (ngSubmit)="reviewReconciliation(confirmDialog, operation)" class="reconcile-form">
+                <label>{{ t('قرار التسوية', 'Reconciliation decision') }}
+                  <select formControlName="action"><option [ngValue]="null">{{ t('اختر قرارًا', 'Choose a decision') }}</option>
+                    @for (item of decisions; track item[0]) {<option [ngValue]="item[0]">{{ t(item[1], item[2]) }}</option>}
+                  </select>
+                </label>
+                <label>{{ t('السبب', 'Reason') }}<textarea formControlName="reason" maxlength="300" rows="2"></textarea></label>
+                <label>{{ t('مرجع الدليل، إن توفر', 'Evidence reference, if available') }}<input formControlName="evidence" maxlength="180" /></label>
+                @if (inputIssue()) {<p class="attention" role="alert">{{ t('اختر قرارًا وأدخل سببًا.', 'Choose a decision and enter a reason.') }}</p>}
+                <button class="primary" type="submit">{{ t('مراجعة التسوية', 'Review reconciliation') }}</button>
+              </form>
+            }
+          </div>
+        }
+      </section>
+    }
+    @if (data.audit; as results) {
+      <section class="panel">
+        <div class="section-heading">
+          <h2>{{ tab() === 'overview' ? t('آخر الأحداث المالية', 'Recent financial events') : t('التنبيهات وسجل التدقيق', 'Alerts and audit log') }}</h2>
+          @if (tab() === 'overview') {<button type="button" (click)="navigate('alerts')">{{ t('عرض السجل', 'View audit log') }}</button>}
+        </div>
+        @if (results.items.length) {
+          <div class="audit-list">
+            @for (row of (tab() === 'overview' ? results.items.slice(0, 5) : results.items); track row.event.id) {
+              <article class="audit-item">
+                <div><strong>{{ option(eventKinds, row.event.kind) }} @if (row.event.threshold !== null) { {{ number(row.event.threshold) }}% }</strong>
+                  <small><bdi>{{ row.restaurant ? restaurantName(row.restaurant) : option(scopes, row.event.scope) }}</bdi></small>
+                </div>
+                <time>{{ date(row.event.occurredAt, true) }}</time>
+                @if (row.event.reason || row.event.details || row.event.actorId) {
+                  <details>
+                    <summary>{{ t('سجل الحدث', 'Event details') }}</summary>
+                    @if (row.event.reason) {<p>{{ row.event.reason }}</p>}
+                    @if (row.event.actorId) {<p>{{ t('الفاعل', 'Actor') }} <bdi>{{ row.event.actorId }}</bdi></p>}
+                    @if (row.event.operationId) {<p>{{ t('العملية', 'Operation') }} <bdi>{{ row.event.operationId }}</bdi></p>}
+                    @if (row.event.details) {<pre dir="ltr">{{ row.event.details }}</pre>}
+                  </details>
+                }
+              </article>
+            }
+          </div>
+        } @else {<app-empty-state [title]="t('لا توجد أحداث مطابقة', 'No matching events')" />}
+      </section>
+    }
+    @if (data.jobs; as results) {
+      <section class="panel">
+        <h2>{{ t('ترجمات مؤجّلة بسبب الميزانية', 'Translations deferred by budget') }}</h2>
+        @if (results.items.length) {
+          <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('مهمات مؤجّلة', 'Deferred jobs')">
+            <table><thead><tr>
+              <th scope="col">{{ t('المطعم والمهمة', 'Restaurant and job') }}</th><th scope="col">{{ t('اللغة', 'Locale') }}</th>
+              <th scope="col">{{ t('نطاق المنع والسبب', 'Blocking scope and reason') }}</th>
+              <th scope="col">{{ t('أقرب وقت لاستئناف المعالجة', 'Next eligible time') }}</th><th scope="col">{{ t('حالة المهمة', 'Queue state') }}</th>
+            </tr></thead><tbody>
+              @for (row of results.items; track row.jobId) {
+                <tr><th scope="row"><bdi>{{ restaurantName(row.restaurant) }}</bdi><small><bdi>{{ row.jobId }}</bdi></small></th>
+                  <td><bdi>{{ row.locale }}</bdi></td><td>{{ option(scopes, row.scope) }}<small><bdi>{{ row.reason ?? '—' }}</bdi></small></td>
+                  <td>{{ date(row.nextAttemptAt, true) }}</td><td>{{ t('في قائمة الانتظار', 'Queued') }}</td></tr>
+              }
+            </tbody></table>
+          </div>
+        } @else {<app-empty-state [title]="t('لا توجد ترجمات مؤجّلة مطابقة', 'No matching deferred translations')" />}
+      </section>
+    }
+    @if (pageView(); as paging) {
+      @if (paging.totalPages > 1 || paging.hasPreviousPage) {
+        <nav class="pages" [attr.aria-label]="t('صفحات النتائج', 'Result pages')">
+          <button type="button" [disabled]="!paging.hasPreviousPage" (click)="changePage(paging.pageNumber - 1)">{{ t('السابق', 'Previous') }}</button>
+          <span>{{ number(paging.pageNumber) }} / {{ number(paging.totalPages) }}</span>
+          <button type="button" [disabled]="!paging.hasNextPage" (click)="changePage(paging.pageNumber + 1)">{{ t('التالي', 'Next') }}</button>
+        </nav>
+      }
+    }
+  }
+
+  <dialog #confirmDialog aria-labelledby="ai-confirm-title" (cancel)="$event.preventDefault(); saving() ? null : confirmDialog.close()">
+    @if (pending(); as mutation) {
+      <h2 id="ai-confirm-title">{{ mutation.kind === 'policy' ? t('تأكيد تغيير الميزانية', 'Confirm budget change') : t('تأكيد التسوية', 'Confirm reconciliation') }}</h2>
+      @if (mutation.kind === 'policy') {
+        <p><strong>{{ option(modes, mutation.change.mode) }}</strong> · {{ date(mutation.period) }}</p>
+        <p>{{ t('الإنفاق', 'Spend') }} <bdi>{{ mutation.change.spendingLimit ?? '—' }}</bdi>
+          · {{ t('الرموز', 'Tokens') }} <bdi>{{ mutation.change.tokenLimit ?? '—' }}</bdi>
+          · {{ t('العمليات', 'Operations') }} <bdi>{{ mutation.change.operationLimit ?? '—' }}</bdi></p>
+        <p>{{ t('زيادة السعة قد تسمح باستئناف أعمال الترجمة المؤجّلة.', 'Increasing capacity can resume deferred translation work.') }}</p>
+      } @else {
+        <p><strong>{{ option(decisions, mutation.change.action) }}</strong> · <bdi>{{ mutation.operation.id }}</bdi></p>
+        @if (mutation.change.evidence) {<p>{{ t('المرجع', 'Reference') }} <bdi>{{ mutation.change.evidence }}</bdi></p>}
+      }
+      <p>{{ mutation.change.reason }}</p>
+      @if (actionError() !== null) {
+        <p class="attention" role="alert">
+          @switch (actionError()) {
+            @case (403) { {{ t('الصلاحية المطلوبة غير متاحة.', 'The required permission is missing.') }} }
+            @case (409) { {{ t('أصبحت الحالة غير قابلة للتعديل. أغلق الحوار وحدّث السجل.', 'The operation can no longer be changed. Close this dialog and refresh.') }} }
+            @default { {{ t('تعذّر الحفظ. تحقق من القيم وحاول مجددًا.', 'The change could not be saved. Check the values and retry.') }} }
+          }
+        </p>
+      }
+      <div class="inline-actions">
+        <button type="button" class="primary" (click)="confirm(confirmDialog)" [disabled]="saving() || actionError() === 409 || actionError() === 403">
+          {{ saving() ? t('جارٍ الحفظ…', 'Saving…') : t('تأكيد وحفظ', 'Confirm and save') }}
+        </button>
+        <button type="button" (click)="confirmDialog.close()" [disabled]="saving()">{{ t('إلغاء', 'Cancel') }}</button>
+      </div>
+    }
+  </dialog>
+</main>

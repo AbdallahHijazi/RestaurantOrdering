@@ -1,4 +1,6 @@
+using RestaurantOrdering.Application.Common.Localization;
 using MediatR;
+using RestaurantOrdering.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
@@ -13,19 +15,29 @@ public sealed class CreateMenuItemCommandHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
+    private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
 
     public CreateMenuItemCommandHandler(
         IApplicationDbContext context,
-        IDateTimeService dateTimeService)
+        IDateTimeService dateTimeService,
+        IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer)
     {
         _context = context;
         _dateTimeService = dateTimeService;
+        _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
     }
 
     public async Task<MenuItemDto> Handle(
         CreateMenuItemCommand request,
         CancellationToken cancellationToken)
     {
+        await _publishedTranslationWriter.EnsureLegacyBilingualWriteSupportedAsync(
+            request.RestaurantId,
+            cancellationToken);
+
         var restaurantExists = await _context.Restaurants
             .AnyAsync(r => r.Id == request.RestaurantId, cancellationToken);
 
@@ -75,10 +87,24 @@ public sealed class CreateMenuItemCommandHandler
             CreatedAt = _dateTimeService.UtcNow
         };
 
+        MenuDiscountConfiguration.Validate(menuItem);
+        var source = await _publishedTranslationWriter.GetRestaurantDefaultLocaleAsync(
+            request.RestaurantId, cancellationToken);
+        TranslatableContentVersion.RequireLegacySourceName(source, menuItem.NameAr, menuItem.NameEn);
         _context.MenuItems.Add(menuItem);
+        await _publishedTranslationWriter.UpsertMenuItemPublishedTranslationsAsync(
+            menuItem,
+            isManualEdit: false,
+            cancellationToken);
 
+        await _translationJobEnqueuer.EnqueueForEntityAsync(request.RestaurantId, TranslatableEntityType.MenuItem,
+            menuItem.Id, menuItem.ContentVersion, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return menuItem.ToDto();
+        return await MenuItemDtoProjections.GetProjectedDtoByIdAsync(
+            _context,
+            menuItem.Id,
+            menuItem.RestaurantId,
+            cancellationToken);
     }
 }
