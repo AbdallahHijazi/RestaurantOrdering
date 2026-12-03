@@ -38,11 +38,25 @@ This will compile your project and store the build artifacts in the `dist/` dire
 
 ## Running unit tests
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Use Node.js 24 LTS for the Angular 21 workspace. The regression suites were verified
+with Node.js 24.23.0. Activate a project-local installation or select it with your
+version manager before running these commands. On Windows, an extracted Node.js
+distribution can be prepended to PATH for the current PowerShell session, leaving
+the system installation available in other shells.
 
 ```bash
-ng test
+node --version
+npm ci
+node node_modules/@angular/cli/bin/ng.js test restaurant-ordering-web --watch=false
+node node_modules/@angular/cli/bin/ng.js test platform-admin --watch=false
+node node_modules/@angular/cli/bin/ng.js build restaurant-ordering-web
+node node_modules/@angular/cli/bin/ng.js build platform-admin
 ```
+
+The tests use browser storage provided by their test environment. Run them with
+Node.js 24 defaults, without a Web Storage flag in `NODE_OPTIONS`. This workspace
+documents the verified runtime without enforcing a machine-wide version or
+requiring a specific version manager.
 
 ## Running end-to-end tests
 
