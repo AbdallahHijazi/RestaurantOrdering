@@ -42,7 +42,7 @@
   border: 1px solid var(--platform-border);
   border-radius: var(--platform-radius);
   background: var(--platform-muted);
-  color: var(--platform-secondary);
+  color: var(--platform-secondary-on-muted);
   text-align: center;
 }
 .dashboard-revenue { display: flex; flex-direction: column; }
