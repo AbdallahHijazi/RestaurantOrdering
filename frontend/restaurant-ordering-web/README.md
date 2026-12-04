@@ -47,7 +47,7 @@ the system installation available in other shells.
 ```bash
 node --version
 npm ci
-node node_modules/@angular/cli/bin/ng.js test restaurant-ordering-web --watch=false
+VITEST_MAX_WORKERS=4 node node_modules/@angular/cli/bin/ng.js test restaurant-ordering-web --watch=false
 node node_modules/@angular/cli/bin/ng.js test platform-admin --watch=false
 node node_modules/@angular/cli/bin/ng.js build restaurant-ordering-web
 node node_modules/@angular/cli/bin/ng.js build platform-admin
@@ -57,6 +57,18 @@ The tests use browser storage provided by their test environment. Run them with
 Node.js 24 defaults, without a Web Storage flag in `NODE_OPTIONS`. This workspace
 documents the verified runtime without enforcing a machine-wide version or
 requiring a specific version manager.
+
+For a complete Restaurant Angular regression run, use the four-worker command
+above and run it separately from builds and development servers. With Node
+24.23.0, the default worker count produced intermittent test and setup timeouts.
+Three consecutive full runs with four workers passed all 773 tests. Run the
+Platform Admin suite separately using its command above.
+
+In PowerShell, scope the worker limit to a child shell:
+
+```powershell
+powershell -NoProfile -Command '$env:VITEST_MAX_WORKERS = 4; node node_modules/@angular/cli/bin/ng.js test restaurant-ordering-web --watch=false; exit $LASTEXITCODE'
+```
 
 ## Running end-to-end tests
 
