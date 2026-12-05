@@ -715,7 +715,7 @@ public sealed partial class AiBudgetEnforcementTests
         public WebApplicationFactory<Program> Factory => factory;
 
         public static async Task<BudgetFixture> CreateAsync(AiBudgetEnforcementMode mode = AiBudgetEnforcementMode.Enforced,
-            string priceCurrency = "USD", IInterceptor? interceptor = null)
+            string priceCurrency = "USD", IInterceptor? interceptor = null, string? accountingCurrency = "USD")
         {
             var host = TestWebApplicationFactory.CreateTranslationVerification(DatabaseVariable, Guid.NewGuid());
             var databaseOptions = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(host.TranslationVerificationConnection).Options;
@@ -725,7 +725,7 @@ public sealed partial class AiBudgetEnforcementTests
                 await db.Database.MigrateAsync();
             }
             var clock = new BudgetClock();
-            var options = new AiBudgetOptions { Mode = mode, Currency = "USD",
+            var options = new AiBudgetOptions { Mode = mode, Currency = accountingCurrency,
                 ModelBounds = [new AiBudgetModelBound
                 {
                     Model = Model, MaximumBillableInputTokens = 10000, CacheWriteBilling = AiBudgetCacheWriteBilling.IncludedInInput

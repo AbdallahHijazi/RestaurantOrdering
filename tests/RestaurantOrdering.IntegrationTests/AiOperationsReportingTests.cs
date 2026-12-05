@@ -18,6 +18,71 @@ public sealed partial class AiBudgetEnforcementTests
     private const string BudgetApi = "/api/v1/admin/ai-budgets";
 
     [BudgetSqlFact]
+    public async Task ReportingKeepsUnknownAmountsWithoutAccountingCurrency()
+    {
+        await using var fixture = await BudgetFixture.CreateAsync(AiBudgetEnforcementMode.Disabled, accountingCurrency: null);
+        using var reader = await fixture.SignInAsync(ApplicationRoles.PlatformAiUsageReader);
+        var date = DateOnly.FromDateTime(fixture.Clock.UtcNow);
+        var start = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var range = FormattableString.Invariant($"from={date:yyyy-MM-dd}&to={date.AddDays(1):yyyy-MM-dd}");
+
+        var empty = await reader.GetFromJsonAsync<AiDashboardReport>($"{Reports}/overview?{range}");
+        Assert.Null(empty!.Currency);
+        Assert.Equal(0, empty.Totals.Operations);
+        Assert.Null(empty.Totals.EstimatedCost);
+        Assert.Empty(empty.Daily);
+
+        var first = await fixture.CreateJobAsync();
+        var second = await fixture.CreateJobAsync();
+        AiUsageOperation Usage(TranslationJob job, DateTime at, AiOperationCategory category,
+            int attempt, AiOperationOutcome outcome, int? tokens, decimal? cost) => new()
+        {
+            RestaurantId = job.RestaurantId, TranslationJobId = job.Id, AttemptId = Guid.NewGuid(), AttemptNumber = attempt,
+            Category = category, Provider = "OpenAI", RequestedModel = Model, RequestedAt = at, DispatchedAt = at,
+            CompletedAt = at, Outcome = outcome, UsageStatus = tokens.HasValue ? AiUsageStatus.ProviderReported : AiUsageStatus.Unknown,
+            TotalTokens = tokens, Currency = cost.HasValue ? "USD" : null,
+            PricingVersion = cost.HasValue ? "legacy-v1" : null, EstimatedCost = cost
+        };
+        await fixture.DbAsync(async db =>
+        {
+            db.AiUsageOperations.AddRange(
+                Usage(first, start.AddTicks(-1), AiOperationCategory.Translation, 1, AiOperationOutcome.Succeeded, 90, .25m),
+                Usage(first, start, AiOperationCategory.Translation, 1, AiOperationOutcome.Succeeded, 10, .03m),
+                Usage(first, start.AddHours(1), AiOperationCategory.SemanticEvaluation, 2, AiOperationOutcome.ProviderError, 20, .02m),
+                Usage(second, start.AddHours(2), AiOperationCategory.Translation, 1, AiOperationOutcome.TimedOut, null, null),
+                Usage(second, start.AddDays(1), AiOperationCategory.Translation, 2, AiOperationOutcome.Succeeded, 200, .30m));
+            return await db.SaveChangesAsync(Ct);
+        });
+
+        var dashboard = await reader.GetFromJsonAsync<AiDashboardReport>($"{Reports}/overview?{range}");
+        var totals = dashboard!.Totals;
+        Assert.Equal(3, totals.Operations);
+        Assert.Equal(3, totals.UnknownCost);
+        Assert.Equal(30L, totals.Tokens);
+        Assert.Null(totals.EstimatedCost);
+        Assert.Null(totals.RetryCost);
+        Assert.Null(totals.Reserved);
+        Assert.Null(totals.UncertainReserved);
+        Assert.Null(totals.Overrun);
+        Assert.Equal(totals, Assert.Single(dashboard.Daily).Totals);
+        Assert.Equal(totals, Assert.Single(dashboard.Monthly).Totals);
+        Assert.Equal(2, dashboard.Restaurants.Count);
+        Assert.Equal(1, Assert.Single(dashboard.Models, item => item.Category == AiOperationCategory.SemanticEvaluation).Totals.Operations);
+
+        var scoped = $"{range}&restaurantId={first.RestaurantId}";
+        var tenant = await reader.GetFromJsonAsync<AiDashboardReport>($"{Reports}/overview?{scoped}");
+        Assert.Equal(first.RestaurantId, tenant!.Restaurant!.Id);
+        Assert.Equal(2, tenant.Totals.Operations);
+        Assert.Equal(30L, tenant.Totals.Tokens);
+        Assert.Null(tenant.Totals.EstimatedCost);
+        var directory = await reader.GetFromJsonAsync<PaginatedList<AiRestaurantReport>>($"{Reports}/restaurants?{scoped}");
+        Assert.Null(Assert.Single(directory!.Items).EstimatedCost);
+        var operations = await reader.GetFromJsonAsync<PaginatedList<AiOperationReport>>($"{Reports}/operations?{scoped}&pageSize=1");
+        Assert.Equal(2, operations!.TotalCount);
+        Assert.Equal(2, Assert.Single(operations.Items).Attempt);
+    }
+
+    [BudgetSqlFact]
     public async Task Phase4CReportingAggregatesVerifiedAmountsAndScopesEveryBreakdown()
     {
         await using var fixture = await BudgetFixture.CreateAsync();

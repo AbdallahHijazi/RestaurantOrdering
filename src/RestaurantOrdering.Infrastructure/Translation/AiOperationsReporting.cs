@@ -69,8 +69,8 @@ internal sealed class AiOperationsReporting(ApplicationDbContext db, AiBudgetAcc
         {
             RestaurantId = group.Key,
             LastActivity = (DateTime?)group.Max(row => row.Date),
-            Cost = group.Sum(row => row.Cost),
-            Known = group.LongCount(row => row.Cost != null),
+            Cost = group.Sum(row => row.Cost ?? 0m),
+            Known = group.Sum(row => row.Cost != null ? 1L : 0L),
         });
         var restaurants = db.Restaurants.AsNoTracking().Where(row => range.RestaurantId == null || row.Id == range.RestaurantId);
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -112,7 +112,7 @@ internal sealed class AiOperationsReporting(ApplicationDbContext db, AiBudgetAcc
                    {
                        restaurant.Id, restaurant.NameAr, restaurant.NameEn, mode, limit, tokenLimit, operationLimit,
                        inherited, status, exposure, capacity, utilized, unknown, policyCurrency,
-                       spending = usage!.Known > 0 ? usage.Cost : null, usage!.LastActivity, uncertain
+                       spending = usage!.Known > 0 ? (decimal?)usage.Cost : null, usage!.LastActivity, uncertain
                    };
         if (request.Status == AiRestaurantBudgetStatus.AtRisk)
             rows = rows.Where(row => row.status == AiRestaurantBudgetStatus.Warning || row.status == AiRestaurantBudgetStatus.Exhausted ||
@@ -281,16 +281,18 @@ internal sealed class AiOperationsReporting(ApplicationDbContext db, AiBudgetAcc
             Incomplete = group.LongCount(row => row.Dispatched && row.Operation.UsageStatus != AiUsageStatus.ProviderReported),
             TokenCount = group.LongCount(row => row.Dispatched && row.Operation.TotalTokens != null),
             Tokens = group.Sum(row => row.Dispatched ? (long?)row.Operation.TotalTokens : null),
-            Known = group.LongCount(row => row.Cost != null),
-            Cost = group.Sum(row => row.Cost),
-            RetryKnown = group.LongCount(row => row.Operation.AttemptNumber > 1 && row.Cost != null),
-            RetryCost = group.Sum(row => row.Operation.AttemptNumber > 1 ? row.Cost : null),
-            ReservedKnown = group.LongCount(row => row.Reserved != null),
-            Reserved = group.Sum(row => row.Reserved),
-            UncertainKnown = group.LongCount(row => row.Uncertain && row.Reserved != null),
-            UncertainReserved = group.Sum(row => row.Uncertain ? row.Reserved : null),
-            OverrunKnown = group.LongCount(row => row.Overrun != null),
-            Overrun = group.Sum(row => row.Overrun)
+            // Missing currency can fold a monetary projection to an untyped SQL NULL.
+            // Aggregate typed operands and use the known-value counts to preserve null totals.
+            Known = group.Sum(row => row.Cost != null ? 1L : 0L),
+            Cost = group.Sum(row => row.Cost ?? 0m),
+            RetryKnown = group.Sum(row => row.Operation.AttemptNumber > 1 && row.Cost != null ? 1L : 0L),
+            RetryCost = group.Sum(row => row.Operation.AttemptNumber > 1 ? row.Cost ?? 0m : 0m),
+            ReservedKnown = group.Sum(row => row.Reserved != null ? 1L : 0L),
+            Reserved = group.Sum(row => row.Reserved ?? 0m),
+            UncertainKnown = group.Sum(row => row.Uncertain && row.Reserved != null ? 1L : 0L),
+            UncertainReserved = group.Sum(row => row.Uncertain ? row.Reserved ?? 0m : 0m),
+            OverrunKnown = group.Sum(row => row.Overrun != null ? 1L : 0L),
+            Overrun = group.Sum(row => row.Overrun ?? 0m)
         });
 
     private static IQueryable<T> Page<T>(IQueryable<T> query, AiReportPage page) =>
