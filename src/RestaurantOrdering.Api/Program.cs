@@ -17,6 +17,18 @@ using Microsoft.IdentityModel.Tokens;
 using RestaurantOrdering.Infrastructure.PlatformAuthentication;
 
 var builder = WebApplication.CreateBuilder(args);
+if (File.Exists("/run/config/production.json"))
+{
+    builder.Configuration.AddJsonFile("/run/config/production.json", optional: false, reloadOnChange: false);
+    builder.Configuration.AddEnvironmentVariables();
+}
+builder.Configuration.AddKeyPerFile("/run/secrets", optional: true);
+var deployment = builder.Configuration.GetValue<bool>("Deployment:Enabled");
+if (deployment)
+{
+    RestaurantOrdering.Api.Extensions.ProductionDeployment.Configure(builder);
+}
+builder.Services.AddHealthChecks();
 
 builder.Services.AddControllers();
 builder.Services.AddPlatformAuthentication(builder.Configuration);
@@ -238,12 +250,32 @@ builder.Services.AddCors(options =>
     {
         policy
             .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowAnyOrigin();
+            .AllowAnyMethod();
+        if (!deployment) policy.AllowAnyOrigin();
+        else
+        {
+            var origin = builder.Configuration["Deployment:RestaurantOrigin"];
+            if (!string.IsNullOrEmpty(origin)) policy.WithOrigins(origin);
+        }
     });
 });
 
 var app = builder.Build();
+
+if (args is ["--migrate-deployment-databases"])
+{
+    if (!deployment) throw new InvalidOperationException("The deployment migration command requires Deployment__Enabled.");
+    await ProductionDeployment.MigrateAsync(app.Services);
+    return;
+}
+
+if (args is ["--set-deployment-ai-baseline"])
+{
+    if (!deployment) throw new InvalidOperationException("The budget baseline command requires Deployment__Enabled.");
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await ProductionDeployment.SetAiBaselineAsync(scope.ServiceProvider) ? 0 : 1;
+    return;
+}
 
 if (args.FirstOrDefault() == "--grant-platform-ai-role")
 {
@@ -272,8 +304,16 @@ if (args is ["--bootstrap-platform-owner"])
 
 // Configure the HTTP request pipeline.
 
-app.UseSwagger();
-app.UseSwaggerUI();
+if (deployment)
+{
+    app.UseForwardedHeaders();
+    app.Use(ProductionDeployment.CheckIngressAsync);
+}
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 
 app.UseWhen(context => PlatformAuthenticationExtensions.IsPlatformPath(context.Request.Path),
@@ -285,7 +325,7 @@ if (app.Environment.IsDevelopment())
 {
     app.UseDevelopmentOnlyAdminAccessGuard();
 }
-app.UseHttpsRedirection();
+if (!deployment) app.UseHttpsRedirection();
 
 app.UseStaticFiles(new StaticFileOptions
 {
@@ -299,6 +339,8 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new() { Predicate = entry => entry.Tags.Contains("ready") }).AllowAnonymous();
 app.MapControllers().AddPlatformAuthorizationBoundary();
 
 await app.Services.InitializeApplicationRolesAsync();

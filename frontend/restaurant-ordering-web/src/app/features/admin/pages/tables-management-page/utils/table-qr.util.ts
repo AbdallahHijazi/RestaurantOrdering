@@ -1,12 +1,10 @@
 import QRCode from 'qrcode';
+import { publicRestaurantOrigin } from '../../../../../core/config/api-config';
 
 export function buildTableMenuUrl(slug: string, publicToken: string): string {
   const normalizedSlug = slug.trim().toLowerCase();
   const normalizedToken = publicToken.trim();
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost:4200';
+  const origin = publicRestaurantOrigin();
 
   return `${origin}/r/${normalizedSlug}/menu?table=${encodeURIComponent(normalizedToken)}`;
 }

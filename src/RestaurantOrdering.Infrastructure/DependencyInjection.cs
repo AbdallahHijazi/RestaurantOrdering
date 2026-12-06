@@ -63,6 +63,7 @@ public static class DependencyInjection
                 var section = configuration.GetSection(FileStorageOptions.SectionName);
                 options.RootPath = section["RootPath"] ?? string.Empty;
                 options.PublicBasePath = section["PublicBasePath"] ?? string.Empty;
+                options.ValidateImageHeaders = section.GetValue<bool>("ValidateImageHeaders");
                 options.MaxFileSizeBytes = long.TryParse(section["MaxFileSizeBytes"], out var maxFileSizeBytes)
                     ? maxFileSizeBytes
                     : 0;

@@ -1,0 +1,184 @@
+name: restaurant-ordering
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+x-backend-environment: &backend-environment
+  ASPNETCORE_ENVIRONMENT: Production
+  ASPNETCORE_HTTP_PORTS: "8080"
+  Deployment__Enabled: "true"
+  Deployment__ProxyAddress: ${GATEWAY_ADDRESS:-172.29.37.10}
+  Deployment__RestaurantAdminOrigin: ${RESTAURANT_ADMIN_ORIGIN:-https://${RESTAURANT_ADMIN_HOST:?set RESTAURANT_ADMIN_HOST}}
+  Deployment__RestaurantOrigin: ${RESTAURANT_ORIGIN:-https://${RESTAURANT_HOST:?set RESTAURANT_HOST}}
+  PlatformJwt__PublicOrigin: ${PLATFORM_ORIGIN:-https://${PLATFORM_HOST:?set PLATFORM_HOST}}
+  PlatformJwt__Enabled: "true"
+  Commercial__Enabled: ${COMMERCIAL_ENABLED:-true}
+  FileStorage__ValidateImageHeaders: "true"
+  TranslationWorker__Enabled: ${TRANSLATION_WORKER_ENABLED:-false}
+  TranslationProvider__Provider: ${TRANSLATION_PROVIDER:-NoOp}
+  TranslationProvider__Budgets__Mode: Enforced
+  TranslationProvider__Budgets__Currency: ${ACCOUNTING_CURRENCY:-USD}
+  AllowedHosts: ${RESTAURANT_HOST};${RESTAURANT_ADMIN_HOST};${PLATFORM_HOST};${API_HOST}
+
+services:
+  sql:
+    image: ${SQL_SERVER_IMAGE:?set a tested SQL Server container image tag or digest}
+    entrypoint: ["/bin/sh", "/ops/sql-entrypoint.sh"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: ${SQL_SERVER_EDITION:?set a licensed SQL Server edition}
+      MSSQL_MEMORY_LIMIT_MB: ${SQL_MEMORY_MB:-2048}
+    restart: unless-stopped
+    logging: *logging
+    secrets: [sql_sa_password]
+    volumes:
+      - sql-data:/var/opt/mssql
+      - ./deploy/sql-entrypoint.sh:/ops/sql-entrypoint.sh:ro
+      - ./deploy/sql-command.sh:/ops/sql-command.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/ops/sql-command.sh", "-l", "3", "-Q", "SET NOCOUNT ON; SELECT 1;"]
+      interval: 15s
+      timeout: 8s
+      retries: 12
+      start_period: 40s
+
+  backend:
+    image: restaurant-ordering/backend:${RELEASE_TAG:?set RELEASE_TAG}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment: *backend-environment
+    depends_on:
+      sql: {condition: service_healthy}
+    secrets:
+      - {source: restaurant_connection, target: ConnectionStrings__DefaultConnection}
+      - {source: platform_connection, target: ConnectionStrings__PlatformConnection}
+      - {source: restaurant_signing_key, target: Jwt__SigningKey}
+      - {source: platform_signing_key, target: PlatformJwt__SigningKey}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - uploads:/app/wwwroot/uploads
+      - data-protection:/app/data/keys
+      - ${DEPLOY_SETTINGS_FILE:-./deploy/production-settings.example.json}:/run/config/production.json:ro
+    networks: [edge, data]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-H", "Host: ${RESTAURANT_HOST}", "http://127.0.0.1:8080/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  migrate:
+    profiles: [ops]
+    image: restaurant-ordering/backend:${RELEASE_TAG}
+    environment: *backend-environment
+    secrets:
+      - {source: migration_restaurant_connection, target: ConnectionStrings__DefaultConnection}
+      - {source: migration_platform_connection, target: ConnectionStrings__PlatformConnection}
+      - {source: restaurant_signing_key, target: Jwt__SigningKey}
+      - {source: platform_signing_key, target: PlatformJwt__SigningKey}
+    volumes:
+      - ${DEPLOY_SETTINGS_FILE:-./deploy/production-settings.example.json}:/run/config/production.json:ro
+    command: ["--migrate-deployment-databases"]
+    restart: "no"
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [data]
+
+  restaurant-web:
+    image: restaurant-ordering/restaurant-web:${RELEASE_TAG}
+    build:
+      context: .
+      dockerfile: deploy/frontend.Dockerfile
+      args: {PROJECT: restaurant-ordering-web, RESTAURANT_HOST: "${RESTAURANT_HOST}"}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  platform-admin:
+    image: restaurant-ordering/platform-admin:${RELEASE_TAG}
+    build:
+      context: .
+      dockerfile: deploy/frontend.Dockerfile
+      args: {PROJECT: platform-admin, RESTAURANT_HOST: "${RESTAURANT_HOST}"}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  gateway:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    environment:
+      RESTAURANT_HOST: ${RESTAURANT_HOST}
+      RESTAURANT_ADMIN_HOST: ${RESTAURANT_ADMIN_HOST}
+      PLATFORM_HOST: ${PLATFORM_HOST}
+      API_HOST: ${API_HOST:?set API_HOST}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      NGINX_ENVSUBST_FILTER: "^(RESTAURANT_HOST|RESTAURANT_ADMIN_HOST|PLATFORM_HOST|API_HOST|HTTPS_PORT)$"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-80}:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-443}:8443"
+    volumes:
+      - ./deploy/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/nginx-log.conf:/etc/nginx/conf.d/00-logging.conf:ro
+      - ./deploy/tls.conf:/etc/nginx/security/tls.conf:ro
+      - ./deploy/api-proxy.conf:/etc/nginx/security/api-proxy.conf:ro
+      - ${TLS_DIRECTORY:?set TLS_DIRECTORY}:/tls:ro
+    depends_on:
+      backend: {condition: service_healthy}
+      restaurant-web: {condition: service_healthy}
+      platform-admin: {condition: service_healthy}
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks:
+      edge: {ipv4_address: "${GATEWAY_ADDRESS:-172.29.37.10}"}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  edge:
+    ipam:
+      config: [{subnet: "${EDGE_SUBNET:-172.29.37.0/24}"}]
+  data:
+    internal: true
+
+volumes:
+  sql-data:
+  uploads:
+  data-protection:
+
+secrets:
+  sql_sa_password: {file: "${SECRETS_DIRECTORY:?set SECRETS_DIRECTORY}/sql_sa_password"}
+  restaurant_connection: {file: "${SECRETS_DIRECTORY}/restaurant_connection"}
+  platform_connection: {file: "${SECRETS_DIRECTORY}/platform_connection"}
+  migration_restaurant_connection: {file: "${SECRETS_DIRECTORY}/migration_restaurant_connection"}
+  migration_platform_connection: {file: "${SECRETS_DIRECTORY}/migration_platform_connection"}
+  restaurant_signing_key: {file: "${SECRETS_DIRECTORY}/restaurant_signing_key"}
+  platform_signing_key: {file: "${SECRETS_DIRECTORY}/platform_signing_key"}

@@ -31,9 +31,10 @@ public sealed class CommercialAccess(ApplicationDbContext db, IConfiguration con
     public static string? CredentialVersion(string? stamp) => stamp is null ? null :
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(stamp)));
 
-    internal static async Task<bool> AllowsAiAsync(ApplicationDbContext db, Guid restaurantId, DateTime now, CancellationToken ct)
+    internal static async Task<bool> AllowsAiAsync(ApplicationDbContext db, Guid restaurantId, DateTime now, CancellationToken ct,
+        bool requireCommercialEnrollment = false)
     {
-        var access = await ReadAsync(db, restaurantId, DateOnly.FromDateTime(now), ct);
+        var access = await ReadAsync(db, restaurantId, DateOnly.FromDateTime(now), ct, allowLegacy: !requireCommercialEnrollment);
         if (!access.Ai) return false;
         if (access.MonthlyAiOperations is not int cap) return true;
         var month = AiBudgetMath.Month(now);
@@ -44,13 +45,13 @@ public sealed class CommercialAccess(ApplicationDbContext db, IConfiguration con
         return used < cap;
     }
 
-    private static async Task<Access> ReadAsync(ApplicationDbContext db, Guid restaurantId, DateOnly today, CancellationToken ct)
+    private static async Task<Access> ReadAsync(ApplicationDbContext db, Guid restaurantId, DateOnly today, CancellationToken ct, bool allowLegacy = true)
     {
         var managed = await db.Set<CommercialRestaurant>().AsNoTracking()
             .Where(x => x.RestaurantId == restaurantId)
             .Select(x => new { Enabled = x.Enabled && x.Customer.Active && x.Restaurant.IsActive })
             .SingleOrDefaultAsync(ct);
-        if (managed is null) return new(true, true, null);
+        if (managed is null) return new(allowLegacy, allowLegacy, null);
         if (!managed.Enabled) return new(false, false, null);
         var subscription = await db.Set<CommercialSubscription>().AsNoTracking().SingleOrDefaultAsync(x => x.RestaurantId == restaurantId, ct);
         return subscription is not null && subscription.Covers(today)

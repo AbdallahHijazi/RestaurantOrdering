@@ -131,7 +131,8 @@ internal sealed class AiTranslationUsageLedger(
             {
                 return AiBudgetDispatchDecision.Unavailable;
             }
-            var allowed = (!commercial || await Commercial.CommercialAccess.AllowsAiAsync(db, attempt.RestaurantId, now, token))
+            var enrollmentRequired = Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue<bool>(configuration, "Deployment:Enabled");
+            var allowed = (!commercial || await Commercial.CommercialAccess.AllowsAiAsync(db, attempt.RestaurantId, now, token, enrollmentRequired))
                 && await budget.ReserveAsync(db, operation, request, now, token);
             if (!allowed)
             {

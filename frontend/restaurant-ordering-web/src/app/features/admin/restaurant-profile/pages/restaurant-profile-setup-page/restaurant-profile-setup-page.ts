@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
+import { publicRestaurantOrigin } from '../../../../../core/config/api-config';
 import { catchError, forkJoin, map, of, switchMap, tap, throwError, type Observable } from 'rxjs';
 import {
   NonNullableFormBuilder,
@@ -244,7 +245,7 @@ export class RestaurantProfileSetupPage {
       return '/r/';
     }
 
-    return `${window.location.origin}/r/`;
+    return `${publicRestaurantOrigin()}/r/`;
   });
 
   protected readonly publicMenuUrl = computed(() => {

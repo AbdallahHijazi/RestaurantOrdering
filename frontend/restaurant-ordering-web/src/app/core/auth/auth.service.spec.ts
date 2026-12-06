@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { API_BASE_URL } from '../config/api-config';
+import { API_BASE_URL, restaurantApiBaseUrl } from '../config/api-config';
 import { ApplicationRoles } from './application-roles';
 import { AuthSessionService } from './auth-session.service';
 import { AuthService } from './auth.service';
@@ -57,12 +57,17 @@ describe('AuthService', () => {
     return `${header}.${body}.test-signature`;
   }
 
-  it('posts to https://localhost:7167/api/v1/auth/login', () => {
-    expect(API_BASE_URL).toBe('https://localhost:7167');
+  it('uses the local API in development and the reverse proxy on deployment origins', () => {
+    expect(restaurantApiBaseUrl('localhost', '4200')).toBe('https://localhost:7167');
+    expect(restaurantApiBaseUrl('restaurants.example.invalid', '')).toBe('');
+    expect(restaurantApiBaseUrl('console.example.invalid', '')).toBe('');
+  });
+
+  it('posts to the configured login endpoint', () => {
 
     service.login(' owner@test.local ', ' secret ').subscribe();
 
-    const req = httpMock.expectOne('https://localhost:7167/api/v1/auth/login');
+    const req = httpMock.expectOne(`${API_BASE_URL}/api/v1/auth/login`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({
       email: 'owner@test.local',
