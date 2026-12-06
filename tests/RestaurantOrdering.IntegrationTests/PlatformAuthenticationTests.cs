@@ -240,8 +240,11 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
             var dashboardGranted = role is PlatformAccess.Owner or PlatformAccess.Administrator;
             var permissions = role switch
             {
-                PlatformAccess.Owner or PlatformAccess.Administrator =>
-                    new[] { PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile },
+                PlatformAccess.Owner => new[] { PlatformAccess.Restaurants, PlatformAccess.Customers, PlatformAccess.Plans,
+                    PlatformAccess.Subscriptions, PlatformAccess.Payments, PlatformAccess.OwnerAccess, PlatformAccess.ViewDashboard,
+                    PlatformAccess.ReadOwnProfile }.Order(StringComparer.Ordinal).ToArray(),
+                PlatformAccess.Administrator => new[] { PlatformAccess.Customers, PlatformAccess.Restaurants,
+                    PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile },
                 PlatformAccess.AiObserver => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
                 PlatformAccess.AiBudgetOperator => new[] { PlatformAccess.WriteRestaurantAiBudget, PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
                 PlatformAccess.AiSettlementOperator => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReconcileAiOperations, PlatformAccess.ReadOwnProfile },

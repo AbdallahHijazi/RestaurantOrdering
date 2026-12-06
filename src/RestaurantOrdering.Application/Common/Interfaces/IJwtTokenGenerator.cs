@@ -6,7 +6,7 @@ public interface IJwtTokenGenerator
         Guid userId,
         string email,
         Guid? restaurantId,
-        IReadOnlyList<string> roles);
+        IReadOnlyList<string> roles, string? credentialVersion = null);
 }
 
 public sealed record JwtTokenResult(string AccessToken, DateTime ExpiresAtUtc);

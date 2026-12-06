@@ -52,7 +52,7 @@ public sealed class UserAuthenticationService : IUserAuthenticationService
             user.Id,
             user.Email ?? string.Empty,
             user.RestaurantId,
-            roles.ToList());
+            roles.ToList(), Commercial.CommercialAccess.CredentialVersion(user.SecurityStamp));
     }
 }
 

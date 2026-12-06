@@ -12,5 +12,5 @@ public sealed record AuthenticatedUserInfo(
     Guid UserId,
     string Email,
     Guid? RestaurantId,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles, string? CredentialVersion = null);
 

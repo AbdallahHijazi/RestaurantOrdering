@@ -1,4 +1,6 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Identity;
+using RestaurantOrdering.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -20,6 +22,8 @@ builder.Services.AddControllers();
 builder.Services.AddPlatformAuthentication(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddIdentityCore<ApplicationUser>().AddDefaultTokenProviders();
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromMinutes(30));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpContextAccessor();
@@ -49,6 +53,22 @@ builder.Services
         {
             throw new InvalidOperationException("Jwt:SigningKey must be configured with at least 32 bytes.");
         }
+
+        jwtBearerOptions.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                if (context.Principal is not { } principal || !principal.IsInRole(ApplicationRoles.RestaurantOwner) ||
+                    !Guid.TryParse(principal.FindFirst("restaurant_id")?.Value, out var restaurantId))
+                    return;
+                var access = context.HttpContext.RequestServices
+                    .GetRequiredService<RestaurantOrdering.Infrastructure.Commercial.CommercialAccess>();
+                if (!Guid.TryParse(principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId) ||
+                    !await access.OwnerSessionIsCurrentAsync(userId, restaurantId,
+                        principal.FindFirst("credential_version")?.Value, context.HttpContext.RequestAborted))
+                    context.Fail("The restaurant owner session is no longer valid.");
+            }
+        };
 
         jwtBearerOptions.TokenValidationParameters = new TokenValidationParameters
         {

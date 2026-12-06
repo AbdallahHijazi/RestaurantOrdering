@@ -37,6 +37,11 @@ public static class DependencyInjection
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<ApplicationDbContext>();
 
+        services.AddScoped<RestaurantOrdering.Infrastructure.Commercial.CommercialService>();
+        services.AddScoped<RestaurantOrdering.Infrastructure.Commercial.CommercialAccess>();
+        services.AddScoped<ICommercialAccess>(provider =>
+            provider.GetRequiredService<RestaurantOrdering.Infrastructure.Commercial.CommercialAccess>());
+
         services.AddScoped<IUserAuthenticationService, UserAuthenticationService>();
         services.AddScoped<IRestaurantOwnerRegistrationService, RestaurantOwnerRegistrationService>();
         services.AddScoped<IRestaurantUserManagementService, RestaurantUserManagementService>();

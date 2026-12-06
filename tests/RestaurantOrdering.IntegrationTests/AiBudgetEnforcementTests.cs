@@ -718,7 +718,7 @@ public sealed partial class AiBudgetEnforcementTests
 
         public static async Task<BudgetFixture> CreateAsync(AiBudgetEnforcementMode mode = AiBudgetEnforcementMode.Enforced,
             string priceCurrency = "USD", IInterceptor? interceptor = null, string? accountingCurrency = "USD",
-            bool enablePlatform = false)
+            bool enablePlatform = false, bool enableCommercial = false)
         {
             var host = TestWebApplicationFactory.CreateTranslationVerification(DatabaseVariable, Guid.NewGuid());
             var databaseOptions = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(host.TranslationVerificationConnection).Options;
@@ -755,6 +755,7 @@ public sealed partial class AiBudgetEnforcementTests
                     builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                         new Dictionary<string, string?>
                         {
+                            ["Commercial:Enabled"] = enableCommercial.ToString(),
                             ["PlatformJwt:Enabled"] = "true",
                             ["PlatformJwt:SigningKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)),
                             ["ConnectionStrings:PlatformConnection"] = host.TranslationVerificationConnection

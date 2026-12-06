@@ -106,6 +106,7 @@ public class ApplicationDbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        CommercialModel.Configure(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
     }
 }

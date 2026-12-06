@@ -18,15 +18,17 @@ public sealed class CreatePublicOrderCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
     private readonly IPublicLocaleResolver _publicLocaleResolver;
+    private readonly ICommercialAccess _commercialAccess;
 
     public CreatePublicOrderCommandHandler(
         IApplicationDbContext context,
         IDateTimeService dateTimeService,
-        IPublicLocaleResolver publicLocaleResolver)
+        IPublicLocaleResolver publicLocaleResolver, ICommercialAccess commercialAccess)
     {
         _context = context;
         _dateTimeService = dateTimeService;
         _publicLocaleResolver = publicLocaleResolver;
+        _commercialAccess = commercialAccess;
     }
 
     public async Task<PublicOrderConfirmationDto> Handle(
@@ -68,6 +70,8 @@ public sealed class CreatePublicOrderCommandHandler
                 return replay;
             }
         }
+
+        await _commercialAccess.EnsureNewOrdersAsync(restaurant.Id, cancellationToken);
 
         var settings = await _context.RestaurantSettings
             .AsNoTracking()

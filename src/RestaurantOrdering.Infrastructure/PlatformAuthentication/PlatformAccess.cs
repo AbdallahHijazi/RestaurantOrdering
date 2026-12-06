@@ -1,4 +1,4 @@
-﻿namespace RestaurantOrdering.Infrastructure.PlatformAuthentication;
+namespace RestaurantOrdering.Infrastructure.PlatformAuthentication;
 
 public static class PlatformAccess
 {
@@ -11,6 +11,12 @@ public static class PlatformAccess
     public const string AiObserver = "PlatformAiObserver";
     public const string AiBudgetOperator = "PlatformAiBudgetOperator";
     public const string AiSettlementOperator = "PlatformAiSettlementOperator";
+    public const string Restaurants = "platform.commercial.restaurants";
+    public const string Customers = "platform.commercial.customers";
+    public const string Plans = "platform.commercial.plans";
+    public const string Subscriptions = "platform.commercial.subscriptions";
+    public const string Payments = "platform.commercial.payments";
+    public const string OwnerAccess = "platform.commercial.owner-access";
     public const string ReadOwnProfile = "platform.profile.read";
     public const string ViewDashboard = "platform.dashboard.view";
     public const string ReadAiOperations = "platform.ai.read";
@@ -20,8 +26,8 @@ public static class PlatformAccess
     private static readonly IReadOnlyDictionary<string, string[]> Grants =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            [Owner] = [ReadOwnProfile, ViewDashboard],
-            [Administrator] = [ReadOwnProfile, ViewDashboard],
+            [Owner] = [ReadOwnProfile, ViewDashboard, Restaurants, Customers, Plans, Subscriptions, Payments, OwnerAccess],
+            [Administrator] = [ReadOwnProfile, ViewDashboard, Restaurants, Customers],
             [Support] = [ReadOwnProfile],
             [Billing] = [ReadOwnProfile],
             [Auditor] = [ReadOwnProfile],

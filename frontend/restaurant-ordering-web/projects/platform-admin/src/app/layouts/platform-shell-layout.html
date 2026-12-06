@@ -95,7 +95,7 @@
         <ul>
           @for (feature of group.features; track feature.path) {
             <li>
-              @if ((feature.path === 'dashboard' && canDashboard()) || feature.path === 'ai-operations') {
+              @if ((feature.path === 'dashboard' && canDashboard()) || feature.path === 'ai-operations' || canUseCommercial(feature.path)) {
                 <a class="shell-destination" [routerLink]="feature.path" routerLinkActive="is-current"
                   ariaCurrentWhenActive="page" [attr.aria-label]="feature[language()]" [title]="feature[language()]"
                   (click)="closeDrawer()">

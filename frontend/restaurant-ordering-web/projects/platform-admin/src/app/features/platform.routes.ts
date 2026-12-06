@@ -1,6 +1,16 @@
 import { Routes } from '@angular/router';
 import { platformPermissionGuard } from '../core/guards/platform-access.guard';
 
+const commercialKinds = ['restaurants', 'customers', 'plans', 'subscriptions'] as const;
+const commercialRoutes: Routes = commercialKinds.flatMap(kind =>
+  (kind === 'plans' ? [kind] : [kind, kind + '/:id']).map(path => ({
+    path,
+    data: { commercialKind: kind },
+    canMatch: [platformPermissionGuard('platform.commercial.' + kind)],
+    loadComponent: () => import('./commercial/commercial-page').then(module => module.CommercialPage),
+  })),
+);
+
 export const platformRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'profile' },
   {
@@ -18,5 +28,6 @@ export const platformRoutes: Routes = [
     canMatch: [platformPermissionGuard('platform.ai.read')],
     loadComponent: () => import('./ai-operations/ai-operations-page').then((module) => module.AiOperationsPage),
   },
+  ...commercialRoutes,
   { path: '**', redirectTo: '/404' },
 ];

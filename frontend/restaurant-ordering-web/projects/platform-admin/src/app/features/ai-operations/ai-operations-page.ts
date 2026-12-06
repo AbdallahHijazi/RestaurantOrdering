@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, forkJoin, map, Observable, of, startWith, switchMap, finalize } from 'rxjs';
 import { PlatformAuthentication } from '../../core/auth/platform-access';
@@ -59,8 +60,9 @@ export class AiOperationsPage {
   readonly canReconcile = computed(() => this.auth.user()?.permissions.includes('platform.ai.reconcile') === true);
   readonly tab = signal<Tab>('overview');
   readonly period = signal<Period>('current');
-  readonly selectedRestaurant = signal<RestaurantLabel | null>(null);
-  readonly filters = signal(emptyFilters());
+  private readonly routeParams = inject(ActivatedRoute).snapshot.queryParamMap;
+  readonly selectedRestaurant = signal<RestaurantLabel | null>(this.restaurantFromRoute());
+  readonly filters = signal({ ...emptyFilters(), restaurantId: this.selectedRestaurant()?.id ?? '' });
   readonly filterError = signal(false);
   readonly page = signal(1);
   readonly directory = signal<DirectoryFilters>({ search: '', status: '', sort: 'Name', minimumSpend: '' });
@@ -200,6 +202,12 @@ export class AiOperationsPage {
     this.inputIssue.set(false);
     this.actionError.set(null);
   }
+  private restaurantFromRoute(): RestaurantLabel | null {
+    const id = this.routeParams.get('restaurantId');
+    if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return null;
+    return { id, nameAr: this.routeParams.get('nameAr') || id, nameEn: this.routeParams.get('nameEn') };
+  }
+
   selectRestaurant(restaurant: RestaurantLabel | null) {
     this.selectedRestaurant.set(restaurant);
     this.filters.update((range) => ({ ...range, restaurantId: restaurant?.id ?? '' }));

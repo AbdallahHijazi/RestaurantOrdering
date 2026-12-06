@@ -21,7 +21,7 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         Guid userId,
         string email,
         Guid? restaurantId,
-        IReadOnlyList<string> roles)
+        IReadOnlyList<string> roles, string? credentialVersion = null)
     {
         var issuedAtUtc = _dateTimeService.UtcNow;
         var expiresAtUtc = issuedAtUtc.AddMinutes(_jwtOptions.AccessTokenLifetimeMinutes);
@@ -37,6 +37,8 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         {
             claims.Add(new Claim("restaurant_id", restaurantId.Value.ToString()));
         }
+
+        if (credentialVersion is not null) claims.Add(new Claim("credential_version", credentialVersion));
 
         foreach (var role in roles)
         {

@@ -5,12 +5,23 @@
     <p>{{ text.intro }}</p>
   </header>
 
+  @if (loading()) { <platform-state kind="loading" [label]="t('جارٍ تحميل مؤشرات المنصة', 'Loading platform metrics')" /> }
+  @if (failed()) {
+    <platform-state kind="error" [label]="t('تعذر تحميل مؤشرات المنصة', 'Could not load platform metrics')">
+      <button type="button" (click)="load()">{{ t('إعادة المحاولة', 'Retry') }}</button>
+    </platform-state>
+  }
   <section class="dashboard-kpis" [attr.aria-label]="text.metrics">
     @for (metric of text.kpis; track $index) {
       <article platformCard class="dashboard-metric">
         <h2>{{ metric[0] }}</h2>
-        <span platformBadge="neutral">{{ text.unavailable }}</span>
+        <span platformBadge="neutral">{{ metricValue($index) ?? text.unavailable }}</span>
         <p>{{ metric[1] }}</p>
+      </article>
+    }
+    @for (item of extra(); track item[0]) {
+      <article platformCard class="dashboard-metric">
+        <h2>{{ item[0] }}</h2><bdi>{{ number(item[1]) }}</bdi>
       </article>
     }
   </section>
@@ -19,10 +30,24 @@
     <section platformCard class="dashboard-panel dashboard-revenue" aria-labelledby="dashboard-revenue-title">
       <h2 id="dashboard-revenue-title">{{ text.revenue[0] }}</h2>
       <p>{{ text.revenue[1] }}</p>
-      <div class="dashboard-unavailable dashboard-plot">{{ text.revenue[2] }}</div>
+      @if (metrics()?.collected; as collected) {
+        <h3>{{ t('المدفوعات المحصّلة', 'Collected payments') }}</h3>
+        @for (amount of collected; track amount.currency) { <p><bdi>{{ money(amount) }}</bdi></p> }
+        @empty { <p>{{ t('لا توجد مدفوعات مسجلة', 'No recorded payments') }}</p> }
+      } @else {
+        <div class="dashboard-unavailable dashboard-plot">{{ text.revenue[2] }}</div>
+      }
     </section>
     <div class="dashboard-breakdown">
-      <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.plans }" />
+      @if (metrics(); as data) {
+        <article platformCard class="dashboard-panel">
+          <h2>{{ text.plans[0] }}</h2>
+          @for (plan of data.plans; track plan.id + plan.name) { <p><bdi>{{ plan.name }}</bdi> · {{ number(plan.count) }}</p> }
+          @empty { <p>{{ t('لا توجد اشتراكات نشطة أو تجريبية', 'No active or trial subscriptions') }}</p> }
+        </article>
+      } @else {
+        <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.plans }" />
+      }
       <ng-container [ngTemplateOutlet]="panel" [ngTemplateOutletContext]="{ $implicit: text.regions }" />
     </div>
   </div>

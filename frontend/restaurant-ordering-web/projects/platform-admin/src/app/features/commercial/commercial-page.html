@@ -1,0 +1,218 @@
+<section class="commercial">
+  <header class="line">
+    <h1>{{ title() }}</h1>
+    <button class="primary" type="button" (click)="edit(editor)">{{ t('إنشاء', 'Create') }}</button>
+  </header>
+  <form class="line panel" (ngSubmit)="load(1)">
+    <label>{{ t('بحث', 'Search') }} <input name="search" [(ngModel)]="search" maxlength="150" /></label>
+    <label>{{ t('الحالة', 'Status') }}
+      <select [(ngModel)]="filter" name="filter">
+        <option value="">{{ t('الكل', 'All') }}</option>
+        <option value="true">{{ t('نشط', 'Active') }}</option>
+        <option value="false">{{ t('غير نشط', 'Inactive') }}</option>
+      </select>
+    </label>
+    <button type="submit" [disabled]="loading()">{{ t('تطبيق', 'Apply') }}</button>
+  </form>
+  @if (success()) { <p role="status">{{ t('حُفظ التغيير.', 'Change saved.') }}</p> }
+  @if (loading()) {
+    <platform-state kind="loading" [label]="t('جارٍ التحميل', 'Loading')" />
+  } @else if (listFailed()) {
+    <platform-state kind="error" [label]="t('تعذّر تحميل السجلات', 'Could not load records')">
+      <button type="button" (click)="load()">{{ t('إعادة المحاولة', 'Retry') }}</button>
+    </platform-state>
+  } @else if (results(); as data) {
+    @if (data.items.length === 0) {
+      <platform-state kind="empty" [label]="t('لا توجد سجلات مطابقة', 'No matching records')" />
+    } @else {
+      <div class="panel table-wrap">
+        <table>
+          <thead><tr>
+            <th>{{ t('الاسم أو الباقة', 'Name or plan') }}</th>
+            <th>{{ t('الحالة', 'Status') }}</th>
+            @if (kind === 'plans' || kind === 'subscriptions') { <th>{{ t('السعر', 'Price') }}</th> }
+            <th>{{ t('الإجراء', 'Action') }}</th>
+          </tr></thead>
+          <tbody>
+            @for (row of data.items; track row.id) {
+              <tr>
+                <th scope="row"><bdi>{{ rowName(row) }}</bdi></th>
+                <td>{{ state(row) }}</td>
+                @if (kind === 'plans' || kind === 'subscriptions') { <td><bdi>{{ money(row['price'], row['currency']) }}</bdi></td> }
+                <td>
+                  @if (kind === 'plans') {
+                    <button type="button" (click)="edit(editor, row)">{{ t('تعديل', 'Edit') }}</button>
+                  } @else {
+                    <a [routerLink]="['/admin', kind, row.id]">{{ t('التفاصيل', 'Details') }}</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <nav class="line" [attr.aria-label]="t('صفحات النتائج', 'Results pages')">
+          <button type="button" [disabled]="page() <= 1" (click)="load(page() - 1)">{{ t('السابق', 'Previous') }}</button>
+          <span>{{ page() }} · {{ data.totalCount }}</span>
+          <button type="button" [disabled]="page() * data.pageSize >= data.totalCount" (click)="load(page() + 1)">{{ t('التالي', 'Next') }}</button>
+        </nav>
+      </div>
+    }
+  }
+
+  @if (selected(); as row) {
+    @if (detailFailed()) {
+      <platform-state kind="error" [label]="t('تعذّر تحميل التفاصيل', 'Could not load details')">
+        <button type="button" (click)="openDetail(row)">{{ t('إعادة المحاولة', 'Retry') }}</button>
+      </platform-state>
+    } @else if (detail(); as info) {
+      <article class="panel details">
+        @if (info.customer; as customer) {
+          <div class="line"><h2>{{ customer['name'] }}</h2>
+            <button type="button" (click)="edit(editor, customer)">{{ t('تعديل', 'Edit') }}</button>
+          </div>
+          <p><bdi>{{ customer['email'] }}</bdi> · <bdi>{{ customer['phone'] }}</bdi></p>
+          <h3>{{ t('المطاعم', 'Restaurants') }}</h3>
+          @for (restaurant of info.restaurants ?? []; track restaurant.id) {
+            <a [routerLink]="['/admin/restaurants', restaurant.id]"><bdi>{{ rowName(restaurant) }}</bdi></a>
+          } @empty { <p>{{ t('لا توجد مطاعم مرتبطة', 'No linked restaurants') }}</p> }
+          @if (may('platform.commercial.subscriptions')) {
+            <h3>{{ t('الاشتراكات', 'Subscriptions') }}</h3>
+            @for (subscription of info.subscriptions ?? []; track subscription.id) {
+              <a [routerLink]="['/admin/subscriptions', subscription.id]">{{ subscription['planName'] }} · {{ state(subscription) }}</a>
+            }
+          }
+        }
+        @if (info.restaurant; as restaurant) {
+          <div class="line"><h2>{{ rowName(restaurant) }}</h2>
+            <button type="button" (click)="edit(editor, restaurant)">{{ t('تعديل', 'Edit') }}</button>
+          </div>
+          <p>{{ state(restaurant) }} · <bdi>{{ restaurant['phone'] }}</bdi></p>
+          <div class="line">
+            <a [href]="targetOrigin + '/r/' + restaurant['slug'] + '/menu'">{{ t('القائمة العامة', 'Public menu') }}</a>
+            @if (restaurant['customerId']) {
+              <a [routerLink]="['/admin/customers', restaurant['customerId']]">{{ t('العميل التجاري', 'Commercial customer') }}</a>
+            }
+            @if (may('platform.ai.read')) {
+              <a routerLink="/admin/ai-operations" [queryParams]="{ restaurantId: restaurant.id, nameAr: restaurant['nameAr'], nameEn: restaurant['nameEn'] }">{{ t('استهلاك الذكاء الاصطناعي', 'AI usage') }}</a>
+            }
+          </div>
+          @if (may('platform.ai.read')) {
+            @if (aiUsage(); as report) {
+              <p>{{ t('استهلاك هذا الشهر بالتوقيت العالمي', 'Current month usage (UTC)') }} ·
+                {{ t('العمليات', 'Operations') }} <bdi>{{ report.totals.operations }}</bdi> ·
+                {{ t('التكلفة المقدّرة', 'Estimated cost') }}
+                <bdi>{{ report.totals.estimatedCost == null ? t('غير معروفة', 'Unknown') : money(report.totals.estimatedCost, report.currency) }}</bdi>
+              </p>
+            } @else if (aiFailed()) {
+              <platform-state kind="error" [label]="t('تعذّر تحميل الاستهلاك', 'Could not load usage')">
+                <button type="button" (click)="loadAiUsage(restaurant.id)">{{ t('إعادة المحاولة', 'Retry') }}</button>
+              </platform-state>
+            } @else {
+              <platform-state kind="loading" [label]="t('جارٍ تحميل الاستهلاك', 'Loading usage')" />
+            }
+          }
+          @if (info.subscription; as subscription) {
+            <p>{{ subscription['planName'] }} · {{ state(subscription) }}
+              @if (may('platform.commercial.subscriptions')) {
+                <a [routerLink]="['/admin/subscriptions', subscription.id]">{{ t('تفاصيل الاشتراك', 'Subscription details') }}</a>
+              }
+            </p>
+          } @else { <p>{{ t('لا يوجد اشتراك', 'No subscription') }}</p> }
+          @if (may('platform.commercial.owner-access') && restaurant['customerId']) {
+            <button type="button" (click)="handoff.showModal()">{{ t('إصدار رمز دخول المالك', 'Issue owner access code') }}</button>
+            <dialog #handoff>
+              <h3>{{ t('إبطال رمز المالك السابق وإصدار رمز جديد؟', 'Invalidate the previous owner code and issue a new one?') }}</h3>
+              <button type="button" (click)="handoff.close()">{{ t('رجوع', 'Back') }}</button>
+              <button type="button" (click)="handoff.close(); issueOwnerAccess(restaurant.id)" [disabled]="saving()">{{ t('تأكيد', 'Confirm') }}</button>
+            </dialog>
+            @if (ownerAccess(); as access) {
+              <div class="panel">
+                <p>{{ t('سلّم الرمز عبر قناة آمنة. صالح لمرة واحدة ولثلاثين دقيقة.', 'Deliver the code securely. It expires after 30 minutes and can be used once.') }}</p>
+                <p><a [href]="targetOrigin + '/owner-access'">{{ t('صفحة إعداد كلمة المرور', 'Password setup page') }}</a></p>
+                <label>{{ t('معرف المالك', 'Owner ID') }} <input dir="ltr" readonly [value]="access.userId" /></label>
+                <label>{{ t('رمز الاستخدام الواحد', 'Single-use code') }} <input dir="ltr" readonly [value]="access.code" /></label>
+                <button type="button" (click)="ownerAccess.set(null)">{{ t('إخفاء الرمز', 'Hide code') }}</button>
+              </div>
+            } @else if (error() && !editor.open) {
+              <p role="alert">{{ t('تعذر إصدار رمز.', 'Could not issue an access code.') }}</p>
+            }
+          }
+        }
+        @if (kind === 'subscriptions') {
+          @if (info.subscription; as current) {
+            <h2>{{ current['planName'] }} · {{ state(current) }}</h2>
+            <p><bdi>{{ current['startsOn'] }}</bdi> — <bdi>{{ current['endsBefore'] }}</bdi> · <bdi>{{ money(current['price'], current['currency']) }}</bdi></p>
+            <a [routerLink]="['/admin/restaurants', current['restaurantId']]">{{ t('المطعم المرتبط', 'Linked restaurant') }}</a>
+            <div class="line">
+              @for (action of ['activate', 'renew', 'change-plan', 'suspend', 'cancel']; track action) {
+                <button type="button" (click)="edit(editor, current, action)">{{ label(action) }}</button>
+              }
+            </div>
+            @if (may('platform.commercial.payments')) {
+              <button type="button" (click)="edit(editor, current, 'payment')">{{ t('تسجيل دفعة', 'Record payment') }}</button>
+              @for (payment of info.payments ?? []; track payment.id) {
+                <p><bdi>{{ payment['paidOn'] }}</bdi> · <bdi>{{ payment['reference'] }}</bdi> · <bdi>{{ money(payment['amount'], payment['currency']) }}</bdi></p>
+              } @empty { <p>{{ t('لا توجد دفعات مسجلة', 'No recorded payments') }}</p> }
+            }
+            <h3>{{ t('سجل التغييرات', 'Change history') }}</h3>
+            @for (event of info.history ?? []; track event.id) {
+              <p><bdi>{{ event['occurredUtc'] }}</bdi> · <bdi>{{ event['action'] }}</bdi> · <bdi>{{ event['actorId'] }}</bdi></p>
+            }
+          }
+        }
+      </article>
+    } @else {
+      <platform-state kind="loading" [label]="t('جارٍ تحميل التفاصيل', 'Loading details')" />
+    }
+  }
+
+  <dialog #editor [attr.aria-label]="title()" (cancel)="saving() && $event.preventDefault()">
+    <form class="editor" #form="ngForm" (ngSubmit)="form.valid && submit(editor)">
+      <h2>{{ operation() === 'edit' ? title() : label(operation()) }}</h2>
+      @for (item of fields(); track item.key) {
+        @if (item.type === 'checkbox') {
+          <label class="checkbox"><input type="checkbox" [name]="item.key" [attr.name]="item.key" [(ngModel)]="draft[item.key]" [required]="item.required ?? false" />{{ t(item.ar, item.en) }}</label>
+        } @else if (item.type === 'cycle') {
+          <label>{{ t(item.ar, item.en) }}
+            <select [name]="item.key" [attr.name]="item.key" [(ngModel)]="draft[item.key]">
+              <option [ngValue]="1">{{ t('شهري', 'Monthly') }}</option>
+              <option [ngValue]="2">{{ t('سنوي', 'Annual') }}</option>
+            </select>
+          </label>
+        } @else if (item.type === 'customers' || item.type === 'restaurants' || item.type === 'plans') {
+          <label>{{ t('البحث عن خيار', 'Find an option') }}
+            <input #lookupInput type="search" (change)="findChoices($any(item.type), lookupInput.value)" maxlength="150" />
+          </label>
+          <label>{{ t(item.ar, item.en) }}
+            <select [name]="item.key" [attr.name]="item.key" [(ngModel)]="draft[item.key]" required>
+              <option [ngValue]="null">{{ t('اختر', 'Select') }}</option>
+              @for (choice of choices(item.type); track choice.id) {
+                <option [value]="choice.id">{{ choice['name'] || choice['nameAr'] || choice['slug'] }}</option>
+              }
+            </select>
+          </label>
+        } @else if (item.type === 'number' || item.type === 'integer') {
+          <label>{{ t(item.ar, item.en) }}
+            <input type="number" min="0" [step]="item.type === 'integer' ? 1 : 0.0001" [name]="item.key" [attr.name]="item.key"
+              [(ngModel)]="draft[item.key]" [required]="item.required ?? false" />
+          </label>
+        } @else {
+          <label>{{ t(item.ar, item.en) }}
+            <input [type]="item.type" [name]="item.key" [attr.name]="item.key" [(ngModel)]="draft[item.key]" [required]="item.required ?? false"
+              [attr.maxlength]="item.max ?? null" />
+          </label>
+        }
+      }
+      @if (error() === 409) {
+        <p role="alert">{{ t('تعارض في البيانات أو العملية غير متاحة. راجع القيم أو أعد فتح السجل.', 'The data conflicts or the action is unavailable. Check the values or reopen the record.') }}</p>
+      } @else if (error()) {
+        <p role="alert">{{ t('تعذّر تنفيذ العملية. حاول مرة أخرى.', 'The operation failed. Try again.') }}</p>
+      }
+      <div class="line">
+        <button type="button" (click)="editor.close()" [disabled]="saving()">{{ t('رجوع', 'Back') }}</button>
+        <button class="primary" type="submit" [disabled]="saving() || form.invalid">{{ saving() ? t('جارٍ الحفظ', 'Saving') : t('تأكيد وحفظ', 'Confirm and save') }}</button>
+      </div>
+    </form>
+  </dialog>
+</section>
+

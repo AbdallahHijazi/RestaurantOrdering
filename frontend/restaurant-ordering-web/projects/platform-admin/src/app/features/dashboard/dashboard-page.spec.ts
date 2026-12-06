@@ -14,7 +14,9 @@ class DeniedPage {}
 
 describe('DashboardPage', () => {
   it('marks all six KPIs and seven panels as unavailable without invented values or controls', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(DashboardPage);
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/platform/dashboard').flush(null, { status: 204, statusText: 'No Content' });
     TestBed.inject(PlatformLocale).setLanguage('en');
     fixture.detectChanges();
     const page: HTMLElement = fixture.nativeElement;
@@ -60,6 +62,7 @@ describe('DashboardPage', () => {
     const allowed = harness.navigateByUrl('/dashboard', DashboardPage);
     await vi.waitFor(() => http.expectOne('/api/v1/platform/dashboard').flush(null, { status: 204, statusText: 'No Content' }));
     await allowed;
+    http.expectOne('/api/v1/platform/dashboard').flush(null, { status: 204, statusText: 'No Content' });
     expect(harness.routeNativeElement?.querySelector('.dashboard')).toBeTruthy();
     http.verify();
   });

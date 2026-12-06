@@ -26,6 +26,10 @@ export const routes: Routes = [
       import('./features/auth/pages/login/login-page').then((m) => m.LoginPage),
   },
   {
+    path: 'owner-access',
+    loadComponent: () => import('./features/auth/pages/owner-access/owner-access').then(m => m.OwnerAccess),
+  },
+  {
     path: 'r/:slug',
     loadComponent: () =>
       import('./core/layouts/public-layout/public-layout').then((m) => m.PublicLayout),

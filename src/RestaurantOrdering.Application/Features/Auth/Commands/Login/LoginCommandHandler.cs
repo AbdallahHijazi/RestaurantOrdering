@@ -35,7 +35,8 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, LoginRes
             authenticatedUser.UserId,
             authenticatedUser.Email,
             authenticatedUser.RestaurantId,
-            authenticatedUser.Roles);
+            authenticatedUser.Roles,
+            authenticatedUser.CredentialVersion);
 
         return new LoginResultDto
         {

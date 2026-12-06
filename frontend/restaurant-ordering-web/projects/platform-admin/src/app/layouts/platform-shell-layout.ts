@@ -45,6 +45,9 @@ export class PlatformShellLayout {
   protected readonly mobile = computed(() => this.width() < 768);
   protected readonly collapsed = computed(() => this.collapsedChoice() ?? this.width() < 1024);
   protected readonly canAiOperations = computed(() => this.user()?.permissions.includes('platform.ai.read') ?? false);
+  protected canUseCommercial(path: string): boolean {
+    return this.user()?.permissions.includes('platform.commercial.' + path) ?? false;
+  }
   protected readonly canDashboard = computed(() => this.user()?.permissions.includes('platform.dashboard.view') ?? false);
   protected readonly canProfile = computed(() => this.user()?.permissions.includes('platform.profile.read') ?? false);
   protected readonly language = this.locale.language;

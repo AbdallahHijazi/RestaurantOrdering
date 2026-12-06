@@ -27,7 +27,7 @@ public interface IAiTranslationUsageLedger
 
 internal sealed class AiTranslationUsageLedger(
     IServiceScopeFactory scopes, IDateTimeService clock, AiBudgetAccounting budget,
-    ILogger<AiTranslationUsageLedger> logger)
+    ILogger<AiTranslationUsageLedger> logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
     : IAiTranslationUsageLedger
 {
     public bool UsesBudgetAuthorization => budget.Options.Mode != AiBudgetEnforcementMode.Disabled;
@@ -104,9 +104,10 @@ internal sealed class AiTranslationUsageLedger(
         AiBudgetDispatchRequest? request, CancellationToken cancellationToken) =>
         WithDatabaseRetryAsync(scopes, async (db, token) =>
         {
+            var commercial = Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue<bool>(configuration, "Commercial:Enabled");
             await using var transaction = db.Database.IsRelational()
                 ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token) : null;
-            if (budget.Options.Mode != AiBudgetEnforcementMode.Disabled)
+            if (commercial || budget.Options.Mode != AiBudgetEnforcementMode.Disabled)
             {
                 await AiBudgetAccounting.LockAsync(db, token);
             }
@@ -130,7 +131,8 @@ internal sealed class AiTranslationUsageLedger(
             {
                 return AiBudgetDispatchDecision.Unavailable;
             }
-            var allowed = await budget.ReserveAsync(db, operation, request, now, token);
+            var allowed = (!commercial || await Commercial.CommercialAccess.AllowsAiAsync(db, attempt.RestaurantId, now, token))
+                && await budget.ReserveAsync(db, operation, request, now, token);
             if (!allowed)
             {
                 job.Status = TranslationJobStatus.Queued;
