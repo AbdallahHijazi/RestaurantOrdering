@@ -49,7 +49,43 @@ public sealed class AiBudgetAuthorizationTests
         Assert.Equal(reconciler, recorder.ReconciliationActor);
     }
 
-    private sealed record Actor(Guid? UserId, bool CanManagePlatformAiBudgets = false, bool CanReconcilePlatformAiBudgets = false)
+    [Fact]
+    public async Task PlatformIdentityWithoutReadPermissionCannotFallBackToLegacyRoles()
+    {
+        var id = Guid.NewGuid();
+        var actor = new Actor(id, CanManagePlatformAiBudgets: true, PlatformUserId: id);
+        var budget = new AiBudgetRequestHandler(new Recorder(), actor);
+        var reporting = new AiOperationsReportHandler(null!, actor);
+        await Assert.ThrowsAsync<ForbiddenException>(() => budget.Handle(new GetAiBudget(Platform), Ct));
+        await Assert.ThrowsAsync<ForbiddenException>(() => reporting.Handle(new GetAiDashboard(
+            new(Platform.Period, Platform.Period.AddDays(1), null, null, null, null, null, null)), Ct));
+    }
+
+    [Fact]
+    public async Task PlatformMutationsRequirePlatformIdentityAndIndependentGrants()
+    {
+        var id = Guid.NewGuid();
+        var update = new SetPlatformRestaurantBudget(id, Platform.Period, Limit, "Budget update", new string('A', 64));
+        var settle = new SettlePlatformAiOperation(id, AiBudgetReconciliation.ConfirmNotCharged, "Settlement", new string('B', 64), null);
+        var legacy = new PlatformAiMutationHandler(new Recorder(), new Actor(id, CanManagePlatformAiBudgets: true));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => legacy.Handle(update, Ct));
+
+        var reader = new PlatformAiMutationHandler(new Recorder(),
+            new Actor(id, PlatformUserId: id, CanReadAiOperationsFromPlatform: true));
+        await Assert.ThrowsAsync<ForbiddenException>(() => reader.Handle(update, Ct));
+        await Assert.ThrowsAsync<ForbiddenException>(() => reader.Handle(settle, Ct));
+
+        var writer = new PlatformAiMutationHandler(new Recorder(),
+            new Actor(id, PlatformUserId: id, CanReadAiOperationsFromPlatform: true, CanWriteAiBudgetsFromPlatform: true));
+        await Assert.ThrowsAsync<ForbiddenException>(() => writer.Handle(settle, Ct));
+        var reconciler = new PlatformAiMutationHandler(new Recorder(),
+            new Actor(id, PlatformUserId: id, CanReadAiOperationsFromPlatform: true, CanSettleAiOperationsFromPlatform: true));
+        await Assert.ThrowsAsync<ForbiddenException>(() => reconciler.Handle(update, Ct));
+    }
+
+    private sealed record Actor(Guid? UserId, bool CanManagePlatformAiBudgets = false, bool CanReconcilePlatformAiBudgets = false,
+        Guid? PlatformUserId = null, bool CanReadAiOperationsFromPlatform = false,
+        bool CanWriteAiBudgetsFromPlatform = false, bool CanSettleAiOperationsFromPlatform = false)
         : ICurrentUserService;
 
     private sealed class Recorder : IAiBudgetManagement

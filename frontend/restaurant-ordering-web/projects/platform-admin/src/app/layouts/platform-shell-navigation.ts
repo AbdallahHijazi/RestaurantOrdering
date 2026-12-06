@@ -1,4 +1,4 @@
-﻿export const shellGroups = ['overview', 'management', 'finance', 'operations', 'administration'] as const;
+export const shellGroups = ['overview', 'management', 'finance', 'operations', 'administration'] as const;
 
 export const shellCopy = {
   en: {
@@ -21,6 +21,7 @@ export const shellCopy = {
 
 // Compact line icons keep destinations identifiable in the collapsed rail.
 export const shellIcons = {
+  'ai-operations': 'M3 17h4l3-10 4 13 3-8h4',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   restaurants: 'M4 3v6a3 3 0 0 0 6 0V3 M7 3v18 M17 3c-2 2-3 5-3 8h5 M19 3v18',
   customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8',

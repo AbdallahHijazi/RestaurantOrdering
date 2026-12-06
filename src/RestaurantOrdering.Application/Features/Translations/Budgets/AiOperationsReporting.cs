@@ -76,20 +76,28 @@ public sealed class AiOperationsReportHandler(IAiOperationsReporting reports, IC
         return reports.RestaurantsAsync(request, ct);
     }
 
-    public Task<PaginatedList<AiOperationReport>> Handle(GetAiOperationReport request, CancellationToken ct)
+    public async Task<PaginatedList<AiOperationReport>> Handle(GetAiOperationReport request, CancellationToken ct)
     {
         Validate(request.Range, request.Page);
         if (!Enum.IsDefined(request.View))
             throw Invalid("view", "Select a valid operation view.");
-        return reports.OperationsAsync(request, ct);
+        var page = await reports.OperationsAsync(request, ct);
+        return user.PlatformUserId is null ? page : new(
+            page.Items.Select(item => item with { ProviderRequestId = null }).ToArray(),
+            page.PageNumber, request.Page.PageSize, page.TotalCount);
     }
 
-    public Task<PaginatedList<AiAuditReport>> Handle(GetAiAuditReport request, CancellationToken ct)
+    public async Task<PaginatedList<AiAuditReport>> Handle(GetAiAuditReport request, CancellationToken ct)
     {
         Validate(request.Range, request.Page);
         if (!Known(request.Kind) || !Known(request.Scope))
             throw Invalid("event", "Select a valid event type and scope.");
-        return reports.EventsAsync(request, ct);
+        var page = await reports.EventsAsync(request, ct);
+        return user.PlatformUserId is null ? page : new(
+            page.Items.Select(item => item with
+            {
+                Event = item.Event with { ActorId = null, Reason = null, Details = null }
+            }).ToArray(), page.PageNumber, request.Page.PageSize, page.TotalCount);
     }
 
     public Task<PaginatedList<AiDeferredReport>> Handle(GetAiDeferredReport request, CancellationToken ct)
@@ -100,10 +108,7 @@ public sealed class AiOperationsReportHandler(IAiOperationsReporting reports, IC
 
     private void Validate(AiReportRange range, AiReportPage? page = null)
     {
-        if (user.UserId is null)
-            throw new UnauthorizedAccessException("Authentication is required.");
-        if (!user.CanReadPlatformAiBudgets)
-            throw new ForbiddenException("Platform AI accounting access is required.");
+        AiReadAuthorization.Ensure(user);
         if (range.From == default || range.To.DayNumber - range.From.DayNumber is < 1 or > 366 ||
             range.To >= new DateOnly(9999, 12, 1))
             throw Invalid("range", "Provide a UTC date range of 1–366 days with an exclusive end.");

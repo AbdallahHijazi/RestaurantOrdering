@@ -1,4 +1,4 @@
-﻿export const platformFeatures = [
+export const platformFeatures = [
   { path: 'dashboard', group: 'overview', en: 'Dashboard', ar: 'لوحة المعلومات' },
   { path: 'restaurants', group: 'management', en: 'Restaurants', ar: 'المطاعم' },
   { path: 'customers', group: 'management', en: 'Customers', ar: 'العملاء' },
@@ -6,6 +6,7 @@
   { path: 'subscriptions', group: 'management', en: 'Subscriptions', ar: 'الاشتراكات' },
   { path: 'payments', group: 'finance', en: 'Payments', ar: 'المدفوعات' },
   { path: 'invoices', group: 'finance', en: 'Invoices', ar: 'الفواتير' },
+  { path: 'ai-operations', group: 'operations', en: 'AI Operations', ar: 'عمليات الذكاء الاصطناعي' },
   { path: 'domains', group: 'operations', en: 'Domains', ar: 'النطاقات' },
   { path: 'support', group: 'operations', en: 'Support', ar: 'الدعم' },
   { path: 'notifications', group: 'operations', en: 'Notifications', ar: 'الإشعارات' },

@@ -69,6 +69,7 @@ export interface Budget {
   policyPeriod: string | null;
   policyScope: number | null;
   policyCurrency: string | null;
+  version?: string;
   warningThresholds: number[] | null;
   balance: { consumed: number; reserved: number; carried: number; tokens: number; operations: number; unknownExposure: number; uncertain: number } | null;
 }
@@ -143,9 +144,9 @@ export interface Reconciliation {
 
 @Injectable({ providedIn: 'root' })
 export class AiOperationsApi {
-  private readonly http = inject(HttpClient);
-  private readonly reports = `${API_BASE_URL}/api/v1/admin/ai-operations`;
-  private readonly budgets = `${API_BASE_URL}/api/v1/admin/ai-budgets`;
+  protected readonly http = inject(HttpClient);
+  protected readonly reports: string = `${API_BASE_URL}/api/v1/admin/ai-operations`;
+  protected readonly budgets: string = `${API_BASE_URL}/api/v1/admin/ai-budgets`;
 
   overview(filters: ReportFilters): Observable<Dashboard> {
     return this.get<Dashboard>('overview', filters);
@@ -186,7 +187,7 @@ export class AiOperationsApi {
     return this.http.get<T>(`${this.reports}/${path}`, { params });
   }
 
-  private policyParams(scope: BudgetScope, period: string, restaurantId: string): Record<string, string> {
+  protected policyParams(scope: BudgetScope, period: string, restaurantId: string): Record<string, string> {
     return scope === 'Restaurant' ? { period, restaurantId } : { period };
   }
 }

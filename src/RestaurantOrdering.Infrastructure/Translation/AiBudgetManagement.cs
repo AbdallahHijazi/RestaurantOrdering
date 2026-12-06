@@ -53,7 +53,26 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
         return await DescribeAsync(db, address, ct);
     }
 
-    public Task<AiBudgetView> SetAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor, string reason, CancellationToken ct)
+    public async Task<AiBudgetView> ReadVersionedAsync(AiBudgetAddress address, CancellationToken ct)
+    {
+        await ValidateAddressAsync(db, address, ct);
+        return await DescribeVersionedAsync(db, address, ct);
+    }
+
+    public Task<AiBudgetView> SetVersionedAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor,
+        string reason, string version, CancellationToken ct)
+    {
+        ValidateVersion(version);
+        if (address.Scope != AiBudgetScope.Restaurant)
+            throw Invalid(nameof(address.Scope), "Only restaurant budgets can be updated.");
+        return SetCoreAsync(address, limits, actor, reason, version, ct);
+    }
+
+    public Task<AiBudgetView> SetAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor, string reason, CancellationToken ct) =>
+        SetCoreAsync(address, limits, actor, reason, null, ct);
+
+    private Task<AiBudgetView> SetCoreAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor, string reason,
+        string? version, CancellationToken ct)
     {
         ValidateReason(reason);
         ValidateLimits(address.Scope, limits);
@@ -69,8 +88,12 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             }
             if (await context.AiBudgetEvents.AnyAsync(row => row.EventKey == eventKey, token))
             {
-                return await DescribeAsync(context, address, token);
+                return version is null ? await DescribeAsync(context, address, token)
+                    : await DescribeVersionedAsync(context, address, token);
             }
+            if (version is not null && version != await PolicyVersionAsync(context, address, token))
+                throw new ConflictException("The budget policy changed. Reload it before updating.");
+
             var currency = accounting.Options.Currency;
             if (currency is null)
             {
@@ -87,7 +110,8 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             }
             else if (row.Currency == currency && ToLimits(row) == limits)
             {
-                return await DescribeAsync(context, address, token);
+                return version is null ? await DescribeAsync(context, address, token)
+                    : await DescribeVersionedAsync(context, address, token);
             }
             row.Currency = currency;
             row.Mode = limits.Mode;
@@ -101,7 +125,8 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
                     Current = limits,
                     Currency = currency,
                     PreviousCurrency = before?.Currency,
-                    PreviousEffectivePeriod = before?.Period
+                    PreviousEffectivePeriod = before?.Period,
+                    ActorIdentitySource = version is null ? null : "PlatformBearer"
                 }));
             await context.SaveChangesAsync(token);
             var effective = await AiBudgetAccounting.PolicyAsync(context, address, token);
@@ -109,7 +134,8 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             {
                 await WakeAsync(context, address.RestaurantId, now, token);
             }
-            return await DescribeAsync(context, address, token);
+            return version is null ? await DescribeAsync(context, address, token)
+                    : await DescribeVersionedAsync(context, address, token);
         }, ct);
     }
 
@@ -163,8 +189,24 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
         return ReconcileCoreAsync(operationId, action, actor, reason, expectedVersion, ct);
     }
 
+    public Task<AiBudgetOperationView> SettleFromPlatformAsync(Guid id, AiBudgetReconciliation action, Guid actor,
+        string reason, string version, string? evidence, CancellationToken ct)
+    {
+        ValidateVersion(version);
+        ValidateReason(reason);
+        if (!string.IsNullOrWhiteSpace(evidence))
+            reason = $"{reason.Trim()} | Evidence: {evidence.Trim()}";
+        return ReconcileCoreAsync(id, action, actor, reason, version, ct, fromPlatform: true);
+    }
+
+    private static void ValidateVersion(string? version)
+    {
+        if (version is not { Length: 64 } || !version.All(Uri.IsHexDigit))
+            throw Invalid(nameof(version), "Reload the resource to obtain a valid concurrency version.");
+    }
+
     private Task<AiBudgetOperationView> ReconcileCoreAsync(Guid operationId, AiBudgetReconciliation action, Guid actor,
-        string reason, string? expectedVersion, CancellationToken ct)
+        string reason, string? expectedVersion, CancellationToken ct, bool fromPlatform = false)
     {
         ValidateReason(reason);
         if (!Enum.IsDefined(action))
@@ -179,7 +221,8 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             var now = clock.UtcNow;
             var reservation = await context.AiBudgetReservations.FindAsync([operationId], token);
             var audit = await context.AiBudgetEvents.SingleOrDefaultAsync(row => row.EventKey == key, token);
-            if (audit is not null && audit.Details == action.ToString())
+            if (!fromPlatform && audit is not null && (audit.Details == action.ToString() ||
+                audit.Details == PlatformReconciliationDetail(action)))
             {
                 return Map(operation, reservation);
             }
@@ -223,7 +266,7 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             }
             var scope = new AiBudgetAddress(AiBudgetScope.Restaurant, operation.RestaurantId, reservation.Period);
             await AiBudgetAccounting.RecordAsync(context, key, AiBudgetEventKind.Reconciled, scope, now, token,
-                operationId, actor, reason: reason.Trim(), details: action.ToString());
+                operationId, actor, reason: reason.Trim(), details: fromPlatform ? PlatformReconciliationDetail(action) : action.ToString());
             await context.SaveChangesAsync(token);
             await accounting.CheckThresholdsAsync(context, operation, reservation, now, token);
             await context.SaveChangesAsync(token);
@@ -246,6 +289,25 @@ internal sealed class AiBudgetManagement(ApplicationDbContext db, IServiceScopeF
             await transaction.CommitAsync(token);
             return value;
         }, ct);
+
+    private static string PlatformReconciliationDetail(AiBudgetReconciliation action) =>
+        $"{action}|PlatformBearer";
+
+    private async Task<AiBudgetView> DescribeVersionedAsync(ApplicationDbContext context, AiBudgetAddress address, CancellationToken ct)
+    {
+        var version = await PolicyVersionAsync(context, address, ct);
+        return (await DescribeAsync(context, address, ct)) with { Version = version };
+    }
+
+    private async Task<string> PolicyVersionAsync(ApplicationDbContext context, AiBudgetAddress address, CancellationToken ct)
+    {
+        // Policy updates leave an immutable audit event, even when limits return to a previous value.
+        var changes = await context.AiBudgetEvents.LongCountAsync(row => row.Kind == AiBudgetEventKind.PolicyChanged &&
+            row.Period <= address.Period && (row.RestaurantId == address.RestaurantId || row.RestaurantId == null), ct);
+        var snapshot = FormattableString.Invariant(
+            $"{address.RestaurantId:N}:{address.Period:yyyy-MM-dd}:{accounting.Options.Currency}:{accounting.Options.Mode}:{changes}");
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(snapshot)));
+    }
 
     private async Task<AiBudgetView> DescribeAsync(ApplicationDbContext context, AiBudgetAddress address, CancellationToken ct)
     {

@@ -70,7 +70,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
         if (!string.IsNullOrWhiteSpace(connection))
         {
             var database = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection);
-            if (database.DataSource != "lpc:localhost" ||
+            if (database.DataSource is not ("lpc:localhost" or @"(localdb)\MSSQLLocalDB") ||
                 !database.InitialCatalog.StartsWith("RestaurantOrdering_TranslationPhase1_Verification_", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Use a dedicated local SQL Server translation verification database.");

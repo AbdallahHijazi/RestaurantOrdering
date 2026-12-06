@@ -16,7 +16,9 @@ public sealed record AiBudgetBalance(decimal Consumed, decimal Reserved, decimal
     long Tokens, long Operations, long UnknownExposure, long Uncertain);
 public sealed record AiBudgetView(AiBudgetAddress Address, string EnforcementMode, string? Currency,
     AiBudgetLimits? Policy, DateOnly? PolicyPeriod, AiBudgetScope? PolicyScope, AiBudgetBalance? Balance,
-    int[]? WarningThresholds = null, string? PolicyCurrency = null);
+    int[]? WarningThresholds = null, string? PolicyCurrency = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Version = null);
 public sealed record AiBudgetOperationView(Guid OperationId, Guid RestaurantId, Guid JobId, DateOnly Period,
     AiOperationCategory Category, AiBudgetReservationState? State, string? DecisionCode, AiOperationOutcome Outcome,
     DateTime? DispatchedAt, string? AccountingCurrency, decimal? Reserved, decimal? Consumed, decimal? Overrun,
@@ -29,6 +31,11 @@ public enum AiBudgetReconciliation { UseRecordedUsage = 1, ConfirmNotCharged }
 
 public interface IAiBudgetManagement
 {
+    Task<AiBudgetView> ReadVersionedAsync(AiBudgetAddress address, CancellationToken ct) => throw new NotSupportedException();
+    Task<AiBudgetView> SetVersionedAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor, string reason,
+        string version, CancellationToken ct) => throw new NotSupportedException();
+    Task<AiBudgetOperationView> SettleFromPlatformAsync(Guid id, AiBudgetReconciliation action, Guid actor, string reason,
+        string version, string? evidence, CancellationToken ct) => throw new NotSupportedException();
     Task<AiBudgetView> ReadAsync(AiBudgetAddress address, CancellationToken cancellationToken);
     Task<AiBudgetView> SetAsync(AiBudgetAddress address, AiBudgetLimits limits, Guid actor, string reason, CancellationToken cancellationToken);
     Task<IReadOnlyList<AiBudgetOperationView>> OperationsAsync(Guid? restaurantId, DateOnly? period, string filter, int skip, int take, CancellationToken cancellationToken);
@@ -56,8 +63,10 @@ public sealed class AiBudgetRequestHandler(IAiBudgetManagement management, ICurr
 {
     public Task<AiBudgetView> Handle(GetAiBudget request, CancellationToken ct)
     {
-        Authorize(user.CanReadPlatformAiBudgets);
-        return management.ReadAsync(request.Address, ct);
+        AiReadAuthorization.Ensure(user);
+        return user.PlatformUserId is not null && request.Address.Scope == AiBudgetScope.Restaurant
+            ? management.ReadVersionedAsync(request.Address, ct)
+            : management.ReadAsync(request.Address, ct);
     }
 
     public Task<AiBudgetView> Handle(SetAiBudget request, CancellationToken ct) =>
@@ -92,5 +101,26 @@ public sealed class AiBudgetRequestHandler(IAiBudgetManagement management, ICurr
             throw new ForbiddenException("Platform AI budget permission is required.");
         }
         return actor;
+    }
+}
+
+internal static class AiReadAuthorization
+{
+    internal static void Ensure(ICurrentUserService user)
+    {
+        if (user.PlatformUserId is not null)
+        {
+            if (user.CanReadAiOperationsFromPlatform)
+                return;
+        }
+        else
+        {
+            if (user.UserId is null)
+                throw new UnauthorizedAccessException("Authentication is required.");
+            if (user.CanReadPlatformAiBudgets)
+                return;
+        }
+
+        throw new ForbiddenException("AI accounting read permission is required.");
     }
 }

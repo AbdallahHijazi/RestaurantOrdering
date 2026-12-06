@@ -8,8 +8,14 @@ public static class PlatformAccess
     public const string Support = "PlatformSupport";
     public const string Billing = "PlatformBilling";
     public const string Auditor = "PlatformAuditor";
+    public const string AiObserver = "PlatformAiObserver";
+    public const string AiBudgetOperator = "PlatformAiBudgetOperator";
+    public const string AiSettlementOperator = "PlatformAiSettlementOperator";
     public const string ReadOwnProfile = "platform.profile.read";
     public const string ViewDashboard = "platform.dashboard.view";
+    public const string ReadAiOperations = "platform.ai.read";
+    public const string WriteRestaurantAiBudget = "platform.ai.budgets.restaurant.write";
+    public const string ReconcileAiOperations = "platform.ai.reconcile";
 
     private static readonly IReadOnlyDictionary<string, string[]> Grants =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -18,7 +24,10 @@ public static class PlatformAccess
             [Administrator] = [ReadOwnProfile, ViewDashboard],
             [Support] = [ReadOwnProfile],
             [Billing] = [ReadOwnProfile],
-            [Auditor] = [ReadOwnProfile]
+            [Auditor] = [ReadOwnProfile],
+            [AiObserver] = [ReadOwnProfile, ReadAiOperations],
+            [AiBudgetOperator] = [ReadOwnProfile, ReadAiOperations, WriteRestaurantAiBudget],
+            [AiSettlementOperator] = [ReadOwnProfile, ReadAiOperations, ReconcileAiOperations]
         };
 
     public static IEnumerable<string> Roles => Grants.Keys;

@@ -1,4 +1,4 @@
-﻿import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -44,6 +44,7 @@ export class PlatformShellLayout {
   protected readonly failed = signal(false);
   protected readonly mobile = computed(() => this.width() < 768);
   protected readonly collapsed = computed(() => this.collapsedChoice() ?? this.width() < 1024);
+  protected readonly canAiOperations = computed(() => this.user()?.permissions.includes('platform.ai.read') ?? false);
   protected readonly canDashboard = computed(() => this.user()?.permissions.includes('platform.dashboard.view') ?? false);
   protected readonly canProfile = computed(() => this.user()?.permissions.includes('platform.profile.read') ?? false);
   protected readonly language = this.locale.language;
@@ -53,10 +54,10 @@ export class PlatformShellLayout {
     const feature = platformFeatures.find(item => item.path === segment);
     return feature?.[this.language()] ?? this.copy().account;
   });
-  protected readonly groups = shellGroups.map(group => ({
+  protected readonly groups = computed(() => shellGroups.map(group => ({
     key: group,
-    features: platformFeatures.filter(feature => feature.group === group),
-  }));
+    features: platformFeatures.filter(feature => feature.group === group && (feature.path !== 'ai-operations' || this.canAiOperations())),
+  })));
   protected readonly icons = shellIcons;
 
   constructor() {

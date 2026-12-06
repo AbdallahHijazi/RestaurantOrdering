@@ -1,4 +1,4 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -38,6 +38,13 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
     private const string Audience = "RestaurantOrdering.PlatformAdmin";
 
     private readonly TestWebApplicationFactory _baseFactory = new();
+    private static string SqlServerInstance => Environment.GetEnvironmentVariable("PLATFORM_PHASE2_TEST_SQLSERVER_INSTANCE") switch
+    {
+        null or "lpc:localhost" => "lpc:localhost",
+        @"(localdb)\MSSQLLocalDB" => @"(localdb)\MSSQLLocalDB",
+        _ => throw new InvalidOperationException("Use an isolated local SQL Server test instance.")
+    };
+
     private readonly string _database = $"RestaurantOrdering_PlatformPhase2_Test_{Guid.NewGuid():N}";
     private readonly bool _sqlServer = Environment.GetEnvironmentVariable("PLATFORM_PHASE2_TEST_SQLSERVER") == "1";
     private WebApplicationFactory<Program> _factory = null!;
@@ -63,7 +70,7 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
                     ["PlatformJwt:SigningKey"] = PlatformKey,
                     ["PlatformJwt:AllowedOrigins:0"] = "https://trusted-platform.test",
                     ["ConnectionStrings:PlatformConnection"] =
-                        $"Server=lpc:localhost;Database={_database};Integrated Security=True;TrustServerCertificate=True;Encrypt=False"
+                        $"Server={SqlServerInstance};Database={_database};Integrated Security=True;TrustServerCertificate=True;Encrypt=False"
                 }));
 
             builder.ConfigureServices(services => services.AddControllers()
@@ -132,7 +139,8 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
         var users = scope.ServiceProvider.GetRequiredService<UserManager<PlatformUser>>();
         Assert.True(await users.IsInRoleAsync(user, PlatformAccess.Owner));
         Assert.Single(await db.Bootstrap.ToListAsync());
-        Assert.Equal(5, await db.Roles.CountAsync());
+        Assert.Equal(PlatformAccess.Roles.Order(StringComparer.Ordinal),
+            (await db.Roles.Select(role => role.Name!).ToListAsync()).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -230,8 +238,16 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
             var profile = await me.Content.ReadFromJsonAsync<PlatformProfile>();
             Assert.Equal(new[] { role }, profile!.Roles);
             var dashboardGranted = role is PlatformAccess.Owner or PlatformAccess.Administrator;
-            Assert.Equal(dashboardGranted ? new[] { PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile } :
-                new[] { PlatformAccess.ReadOwnProfile }, profile.Permissions);
+            var permissions = role switch
+            {
+                PlatformAccess.Owner or PlatformAccess.Administrator =>
+                    new[] { PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile },
+                PlatformAccess.AiObserver => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
+                PlatformAccess.AiBudgetOperator => new[] { PlatformAccess.WriteRestaurantAiBudget, PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
+                PlatformAccess.AiSettlementOperator => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReconcileAiOperations, PlatformAccess.ReadOwnProfile },
+                _ => new[] { PlatformAccess.ReadOwnProfile }
+            };
+            Assert.Equal(permissions, profile.Permissions);
             using var dashboard = await GetAsync(client, Dashboard, session.AccessToken);
             Assert.Equal(dashboardGranted ? HttpStatusCode.NoContent : HttpStatusCode.Forbidden, dashboard.StatusCode);
         }

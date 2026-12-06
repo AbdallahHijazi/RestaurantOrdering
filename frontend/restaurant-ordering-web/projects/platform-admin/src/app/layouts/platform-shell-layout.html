@@ -1,4 +1,4 @@
-﻿@let text = copy();
+@let text = copy();
 
 <div class="platform-admin-shell" [class.is-collapsed]="collapsed()">
   <a class="shell-skip" href="#platform-main-content">{{ text.skip }}</a>
@@ -89,14 +89,14 @@
     </div>
   </div>
   <nav class="shell-navigation" [attr.aria-label]="text.navigation">
-    @for (group of groups; track group.key) {
+    @for (group of groups(); track group.key) {
       <section class="shell-navigation__group" [attr.aria-label]="text[group.key]">
         <h2>{{ text[group.key] }}</h2>
         <ul>
           @for (feature of group.features; track feature.path) {
             <li>
-              @if (feature.path === 'dashboard' && canDashboard()) {
-                <a class="shell-destination" routerLink="dashboard" routerLinkActive="is-current"
+              @if ((feature.path === 'dashboard' && canDashboard()) || feature.path === 'ai-operations') {
+                <a class="shell-destination" [routerLink]="feature.path" routerLinkActive="is-current"
                   ariaCurrentWhenActive="page" [attr.aria-label]="feature[language()]" [title]="feature[language()]"
                   (click)="closeDrawer()">
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="icons[feature.path]" /></svg>

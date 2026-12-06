@@ -1,4 +1,4 @@
-﻿using System.Threading.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -224,6 +224,20 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (args.FirstOrDefault() == "--grant-platform-ai-role")
+{
+    if (args is not [_, var targetId, var role])
+    {
+        app.Logger.LogWarning("Usage: --grant-platform-ai-role <account-id> <role>.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+    Environment.ExitCode = await PlatformAiRoleProvisioning.GrantAsync(scope.ServiceProvider, targetId, role) ? 0 : 1;
+    return;
+}
 
 if (args is ["--bootstrap-platform-owner"])
 {

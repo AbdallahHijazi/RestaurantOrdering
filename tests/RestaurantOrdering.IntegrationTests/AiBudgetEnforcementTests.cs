@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -24,6 +25,7 @@ using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Domain.Enums;
 using RestaurantOrdering.Infrastructure.Identity;
 using RestaurantOrdering.Infrastructure.Persistence;
+using RestaurantOrdering.Infrastructure.PlatformAuthentication;
 using RestaurantOrdering.Infrastructure.Translation;
 using RestaurantOrdering.IntegrationTests.Infrastructure;
 using Xunit;
@@ -715,7 +717,8 @@ public sealed partial class AiBudgetEnforcementTests
         public WebApplicationFactory<Program> Factory => factory;
 
         public static async Task<BudgetFixture> CreateAsync(AiBudgetEnforcementMode mode = AiBudgetEnforcementMode.Enforced,
-            string priceCurrency = "USD", IInterceptor? interceptor = null, string? accountingCurrency = "USD")
+            string priceCurrency = "USD", IInterceptor? interceptor = null, string? accountingCurrency = "USD",
+            bool enablePlatform = false)
         {
             var host = TestWebApplicationFactory.CreateTranslationVerification(DatabaseVariable, Guid.NewGuid());
             var databaseOptions = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(host.TranslationVerificationConnection).Options;
@@ -723,6 +726,15 @@ public sealed partial class AiBudgetEnforcementTests
             {
                 Assert.False(await db.Database.CanConnectAsync());
                 await db.Database.MigrateAsync();
+            }
+            if (enablePlatform)
+            {
+                var platformOptions = new DbContextOptionsBuilder<PlatformIdentityDbContext>()
+                    .UseSqlServer(host.TranslationVerificationConnection,
+                        sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", PlatformIdentityDbContext.Schema))
+                    .Options;
+                await using var platformDb = new PlatformIdentityDbContext(platformOptions);
+                await platformDb.Database.MigrateAsync();
             }
             var clock = new BudgetClock();
             var options = new AiBudgetOptions { Mode = mode, Currency = accountingCurrency,
@@ -737,16 +749,26 @@ public sealed partial class AiBudgetEnforcementTests
                     EffectiveFrom = DateTimeOffset.UnixEpoch }]
             };
             var handler = new BudgetHttp();
-            var factory = host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            var factory = host.WithWebHostBuilder(builder =>
             {
-                services.RemoveAll<ITranslationProvider>();
-                services.AddScoped<ITranslationProvider>(provider => provider.GetRequiredService<OpenAiTranslationProvider>());
-                services.PostConfigure<OpenAiTranslationOptions>(value =>
+                if (enablePlatform)
+                    builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                        new Dictionary<string, string?>
+                        {
+                            ["PlatformJwt:Enabled"] = "true",
+                            ["PlatformJwt:SigningKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)),
+                            ["ConnectionStrings:PlatformConnection"] = host.TranslationVerificationConnection
+                        }));
+                builder.ConfigureTestServices(services =>
                 {
-                    value.ApiKey = "fake-key-not-a-secret";
-                    value.Model = Model;
-                    value.MaxOutputTokens = 256;
-                    value.AssessmentMaxOutputTokens = 512;
+                    services.RemoveAll<ITranslationProvider>();
+                    services.AddScoped<ITranslationProvider>(provider => provider.GetRequiredService<OpenAiTranslationProvider>());
+                    services.PostConfigure<OpenAiTranslationOptions>(value =>
+                    {
+                        value.ApiKey = "fake-key-not-a-secret";
+                        value.Model = Model;
+                        value.MaxOutputTokens = 256;
+                        value.AssessmentMaxOutputTokens = 512;
                 });
                 services.AddSingleton<IOptions<AiBudgetOptions>>(Microsoft.Extensions.Options.Options.Create(options));
                 services.AddSingleton<IOptions<AiTranslationPricingOptions>>(Microsoft.Extensions.Options.Options.Create(pricing));
@@ -759,7 +781,8 @@ public sealed partial class AiBudgetEnforcementTests
                 {
                     services.ConfigureDbContext<ApplicationDbContext>(value => value.AddInterceptors(interceptor));
                 }
-            }));
+                });
+            });
             return new(host, factory, clock, options, pricing, handler);
         }
 
