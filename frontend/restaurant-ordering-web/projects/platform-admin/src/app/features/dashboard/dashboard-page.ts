@@ -5,6 +5,8 @@ import { PlatformLocale } from '../../core/localization/platform-locale';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PlatformBadge, PlatformCard, PlatformState } from '../../shared/design/platform-ui';
 import { dashboardCopy } from './dashboard-copy';
+import { AiOperationsApi, Dashboard as AiDashboard } from '../ai-operations/ai-operations-api';
+import { PlatformAuthentication } from '../../core/auth/platform-access';
 
 interface Amount { currency: string; amount: number }
 interface CommercialMetrics {
@@ -12,6 +14,8 @@ interface CommercialMetrics {
   trialSubscriptions: number; expiringSubscriptions: number; expiredSubscriptions: number;
   plans: { id: string; name: string; count: number }[];
   collected: Amount[] | null; mrr: Amount[] | null;
+  arr?: Amount[];
+  financialTotals?: { currency: string; outstanding: number; overdue: number; refunded: number; netReceipts: number }[];
 }
 
 @Component({
@@ -22,9 +26,15 @@ interface CommercialMetrics {
 export class DashboardPage {
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
+  private readonly aiApi = inject(AiOperationsApi);
+  private readonly auth = inject(PlatformAuthentication);
   protected readonly metrics = signal<CommercialMetrics | null>(null);
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
+  protected readonly ai = signal<AiDashboard | null>(null);
+  protected readonly aiLoading = signal(false);
+  protected readonly aiFailed = signal(false);
+  protected readonly mayReadAi = computed(() => this.auth.user()?.permissions.includes('platform.ai.read') ?? false);
   protected readonly extra = computed(() => {
     const metrics = this.metrics();
     return metrics ? [
@@ -34,7 +44,24 @@ export class DashboardPage {
       [this.t('الاشتراكات المنتهية', 'Expired subscriptions'), metrics.expiredSubscriptions],
     ] as const : [];
   });
-  constructor() { this.load(); }
+  constructor() {
+    this.load();
+    if (this.mayReadAi()) this.loadAi();
+  }
+
+  protected loadAi(): void {
+    if (!this.mayReadAi() || this.aiLoading()) return;
+    this.aiLoading.set(true);
+    this.aiFailed.set(false);
+    const now = new Date();
+    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+    const to = new Date(now.getTime() + 86400000).toISOString().slice(0, 10);
+    this.aiApi.overview({ from, to, restaurantId: '', provider: '', model: '', category: '', outcome: '', financialState: '' })
+      .pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next: value => { this.ai.set(value); this.aiLoading.set(false); },
+        error: () => { this.aiFailed.set(true); this.aiLoading.set(false); },
+      });
+  }
   protected load() {
     if (this.loading()) return;
     this.loading.set(true);

@@ -10,13 +10,20 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication;
 public static class PlatformAiRoleProvisioning
 {
     public static async Task<bool> GrantAsync(IServiceProvider services, string targetId, string role)
+        => await GrantAsync(services, targetId, role, finance: false);
+
+    public static async Task<bool> GrantFinanceAsync(IServiceProvider services, string targetId, string role)
+        => await GrantAsync(services, targetId, role, finance: true);
+
+    private static async Task<bool> GrantAsync(IServiceProvider services, string targetId, string role, bool finance)
     {
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PlatformAiRoleProvisioning));
+        var validRole = finance ? PlatformAccess.IsFinanceRole(role) :
+            role is PlatformAccess.AiObserver or PlatformAccess.AiBudgetOperator or PlatformAccess.AiSettlementOperator;
         if (!services.GetRequiredService<IOptions<PlatformJwtOptions>>().Value.Enabled ||
-            !Guid.TryParse(targetId, out var id) ||
-            role is not (PlatformAccess.AiObserver or PlatformAccess.AiBudgetOperator or PlatformAccess.AiSettlementOperator))
+            !Guid.TryParse(targetId, out var id) || !validRole)
         {
-            logger.LogWarning("Platform AI role grant rejected. Supply an existing account ID and an AI role.");
+            logger.LogWarning("Platform role grant rejected. Supply an existing account ID and a role valid for this command.");
             return false;
         }
 
@@ -29,7 +36,7 @@ public static class PlatformAiRoleProvisioning
             (role == PlatformAccess.AiBudgetOperator && await users.IsInRoleAsync(user, PlatformAccess.AiSettlementOperator)) ||
             (role == PlatformAccess.AiSettlementOperator && await users.IsInRoleAsync(user, PlatformAccess.AiBudgetOperator)))
         {
-            logger.LogWarning("Platform AI role grant rejected for account {AccountId}.", id);
+            logger.LogWarning("Platform role grant rejected for account {AccountId}.", id);
             return false;
         }
 
@@ -39,7 +46,7 @@ public static class PlatformAiRoleProvisioning
             return false;
 
         await transaction.CommitAsync();
-        logger.LogInformation("Platform AI role {Role} assigned to {AccountId} through the offline operator command.", role, id);
+        logger.LogInformation("Platform role {Role} assigned to {AccountId} through the offline operator command.", role, id);
         return true;
     }
 }

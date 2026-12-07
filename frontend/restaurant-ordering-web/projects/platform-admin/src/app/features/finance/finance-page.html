@@ -1,0 +1,276 @@
+<section class="platform-card finance-heading">
+  <h1>{{ kind === 'invoices' ? t('الفواتير', 'Invoices') : kind === 'payments' ? t('المدفوعات', 'Payments') :
+    kind === 'financial-reports' ? t('التقارير المالية', 'Financial reports') : t('كشف حساب العميل', 'Customer statement') }}</h1>
+  <div class="platform-actions">
+    <a routerLink="/admin/invoices">{{ t('الفواتير', 'Invoices') }}</a>
+    <a routerLink="/admin/payments">{{ t('المدفوعات', 'Payments') }}</a>
+    <a routerLink="/admin/financial-reports">{{ t('التقارير المالية', 'Financial reports') }}</a>
+    @if (!id && (kind === 'payments' || kind === 'invoices') && may('create')) {
+      <button class="platform-button" (click)="start(dialog, 'create')">
+        {{ kind === 'invoices' ? t('إنشاء فاتورة', 'Create invoice') : t('تسجيل دفعة', 'Record payment') }}
+      </button>
+    }
+  </div>
+</section>
+@if (!id) {
+  <form class="platform-card finance-filters" (ngSubmit)="load(1)">
+    @if (subscriptionFilter() && !loading()) {
+      <a [routerLink]="['/admin', kind]">{{ t('عرض كل الاشتراكات', 'Show all subscriptions') }}</a>
+    }
+    @if (customerId || kind === 'financial-reports') {
+      <label>{{ t('من', 'From') }} <input type="date" name="from" required [(ngModel)]="from" /></label>
+      <label>{{ t('حتى', 'Through') }} <input type="date" name="through" required [(ngModel)]="through" /></label>
+    } @else {
+      <label>{{ t('بحث', 'Search') }} <input type="search" name="search" maxlength="150" [(ngModel)]="search" /></label>
+    }
+    <label>{{ t('العملة', 'Currency') }} <input name="currency" maxlength="3" [(ngModel)]="currency" /></label>
+    <button class="platform-button" [disabled]="loading()">{{ t('تصفية', 'Filter') }}</button>
+    @if ((customerId || kind === 'financial-reports') && may('export')) {
+      <button type="button" class="platform-button" [disabled]="exporting() || loading()" (click)="exportStatement()">
+        {{ t('تصدير CSV', 'Export CSV') }}
+      </button>
+    }
+  </form>
+}
+@if (loading()) {
+  <platform-state kind="loading" [label]="t('جارٍ التحميل', 'Loading')" />
+} @else if (failed()) {
+  <platform-state kind="error" [label]="t('تعذّر تحميل السجلات', 'Unable to load records')">
+    <button class="platform-button" (click)="load()">{{ t('إعادة المحاولة', 'Retry') }}</button>
+  </platform-state>
+} @else if (detail(); as info) {
+  @if (info.invoice ?? info.payment; as row) {
+    <article class="platform-card finance-document" [attr.data-invoice-print]="info.invoice ? '' : null">
+      <h2><bdi>{{ row.number ?? row.reference }}</bdi></h2>
+      <ul>
+        @if (row.customerName) { <li>{{ row.customerName }} · <bdi>{{ row.customerEmail }}</bdi></li> }
+        @if (row.planName) { <li>{{ row.planName }}</li> }
+        <li>{{ money(row.total ?? row.amount ?? 0, row.currency) }}</li>
+        @if (info.status) { <li>{{ label(info.status) }} · {{ row.dueOn }}</li> }
+        @if (row.paidOn) { <li>{{ row.paidOn }}</li> }
+        @if (row.method) { <li>{{ t('طريقة الدفع', 'Payment method') }} · {{ row.method }}</li> }
+        @if (row.internalNote) { <li>{{ t('ملاحظة داخلية', 'Internal note') }} · {{ row.internalNote }}</li> }
+        @if (info.outstanding !== undefined) {
+          <li>{{ t('المستحق', 'Outstanding') }} · {{ money(info.outstanding, row.currency) }}</li>
+          <li>{{ t('المدفوع', 'Paid') }} · {{ money(info.paid ?? 0, row.currency) }}</li>
+          <li>{{ t('الإشعارات الدائنة', 'Credited') }} · {{ money(info.credited ?? 0, row.currency) }}</li>
+        }
+        @if (info.available !== undefined && info.available !== null) {
+          <li>{{ t('المتاح', 'Available') }} · {{ money(info.available, row.currency) }}</li>
+          <li>{{ t('المخصّص', 'Allocated') }} · {{ money(info.allocated ?? 0, row.currency) }}</li>
+          <li>{{ t('المسترد', 'Refunded') }} · {{ money(info.refunded ?? 0, row.currency) }}</li>
+        }
+        @if (info.requiresReview) {
+          <li>{{ t('دفعة تاريخية تتطلب التحقق من الرصيد الافتتاحي قبل استخدامها.', 'Verify the opening credit before using this historical payment.') }}</li>
+        }
+      </ul>
+      @if (row.lines; as lines) {
+        <div class="finance-table">
+          <table>
+            <thead><tr><th>{{ t('البند', 'Item') }}</th><th>{{ t('الكمية', 'Quantity') }}</th>
+              <th>{{ t('السعر', 'Price') }}</th><th>{{ t('الخصم', 'Discount') }}</th>
+              <th>{{ t('الضريبة', 'Tax') }}</th><th>{{ t('الإجمالي', 'Total') }}</th></tr></thead>
+            <tbody>@for (line of lines; track line.id) {
+              <tr><td>{{ line.description }}</td><td>{{ line.quantity }}</td><td>{{ money(line.unitPrice, row.currency) }}</td>
+                <td>{{ money(line.discount, row.currency) }}</td><td>{{ money(line.tax, row.currency) }}</td>
+                <td>{{ money(line.total, row.currency) }}</td></tr>
+            }</tbody>
+          </table>
+        </div>
+      }
+      <div class="platform-actions finance-actions">
+        <a [routerLink]="['/admin/customers', info.customerId ?? row.customerId, 'finance']">{{ t('كشف الحساب', 'Statement') }}</a>
+        @if (info.invoice) {
+          <button class="platform-button" (click)="print()">{{ t('طباعة', 'Print') }}</button>
+          @if (info.invoice.issuedUtc && may('export')) {
+            <button class="platform-button" (click)="downloadInvoice()" [disabled]="exporting()">{{ t('تنزيل PDF', 'Download PDF') }}</button>
+          }
+          @if (info.status === 'draft' && may('issue')) {
+            <button class="platform-button" (click)="start(dialog, 'issue')">{{ t('إصدار', 'Issue') }}</button>
+          }
+          @if (info.status !== 'void' && !info.entries.length && may('correct')) {
+            <button class="platform-button" (click)="start(dialog, 'void')">{{ t('إلغاء الفاتورة', 'Void invoice') }}</button>
+          }
+          @if ((info.outstanding ?? 0) > 0 && may('correct')) {
+            <button class="platform-button" (click)="start(dialog, 'credit-notes')">{{ t('إصدار إشعار دائن', 'Issue credit note') }}</button>
+          }
+        } @else if ((info.available ?? 0) > 0 && may('refund')) {
+          <button class="platform-button" (click)="start(dialog, 'refunds')">{{ t('تسجيل استرداد', 'Record refund') }}</button>
+        }
+        @if (info.requiresReview && may('correct')) {
+          <button class="platform-button" (click)="start(dialog, 'verify-opening-credit')">
+            {{ t('مراجعة واعتماد الرصيد الافتتاحي', 'Review and approve opening credit') }}
+          </button>
+        }
+        @if (((info.outstanding ?? 0) > 0 || (info.available ?? 0) > 0) && may('create')) {
+          <button class="platform-button" (click)="start(dialog, 'allocations')">{{ t('تخصيص دفعة', 'Allocate payment') }}</button>
+        }
+        @if (info.entries.length && may('correct')) {
+          <button class="platform-button" (click)="start(dialog, 'allocation-reversals')">{{ t('عكس تخصيص', 'Reverse allocation') }}</button>
+        }
+      </div>
+    </article>
+    @if (info.openingCredit; as opening) {
+      <section class="platform-card finance-history">
+        <h2>{{ t('اعتماد الرصيد الافتتاحي', 'Opening credit approval') }}</h2>
+        <p>{{ money(opening.approvedAmount, row.currency) }} · <bdi>{{ opening.evidenceReference }}</bdi> · {{ localTimestamp(opening.reviewedUtc) }}</p>
+        <p>{{ opening.reason }}</p>
+      </section>
+    }
+    @if (mutationError(); as error) { <p role="alert">{{ error }}</p> }
+    <section class="platform-card finance-history">
+      <h2>{{ t('سجل العمليات', 'Transaction history') }}</h2>
+      @for (entry of info.entries; track entry.id) {
+        <p>{{ label(entry.kind) }} · {{ money(entry.amount, entry.currency) }} · {{ localTimestamp(entry.occurredUtc) }} · {{ entry.reason }}
+          <br /><bdi>{{ entry.id }}</bdi></p>
+      }
+      @for (entry of info.history; track entry.id) {
+        <p>{{ entry.action }} · <bdi>{{ localTimestamp(entry.occurredUtc) }}</bdi> · <bdi>{{ entry.actorId }}</bdi></p>
+      } @empty {
+        @if (!info.entries.length) { <platform-state kind="empty" [label]="t('لا توجد عمليات مسجلة', 'No recorded activity')" /> }
+      }
+    </section>
+  }
+} @else if (kind === 'financial-reports') {
+  @if (report().length) {
+    <div class="platform-card finance-table">
+      <table>
+        <thead><tr><th>{{ t('المؤشر', 'Metric') }}</th><th>{{ t('الفترة أو الباقة', 'Period or plan') }}</th><th>{{ t('المبلغ', 'Amount') }}</th></tr></thead>
+        <tbody>@for (row of report(); track row.metric + row.group + row.currency) {
+          <tr><td>{{ label(row.metric) }}</td><td><bdi>{{ row.group }}</bdi></td><td>{{ money(row.amount, row.currency) }}</td></tr>
+        }</tbody>
+      </table>
+    </div>
+  } @else {
+    <platform-state kind="empty" [label]="t('لا توجد عمليات في هذه الفترة', 'No transactions in this period')" />
+  }
+  @if (mutationError(); as error) { <p role="alert">{{ error }}</p> }
+} @else if (customerId) {
+  @if (totals().length) {
+    <section class="platform-card finance-document">
+      <h2>{{ t('الأرصدة الحالية حسب العملة', 'Current balances by currency') }}</h2>
+      @for (total of totals(); track total.currency) {
+        <h3><bdi>{{ total.currency }}</bdi></h3>
+        <ul>
+          <li>{{ t('إجمالي الفواتير', 'Invoiced') }} · {{ money(total.invoiced, total.currency) }}</li>
+          <li>{{ t('إجمالي المدفوعات', 'Collected') }} · {{ money(total.collected, total.currency) }}</li>
+          <li>{{ t('المبالغ المستردة', 'Refunded') }} · {{ money(total.refunded, total.currency) }}</li>
+          <li>{{ t('المبالغ المستحقة', 'Outstanding') }} · {{ money(total.outstanding, total.currency) }}</li>
+          <li>{{ t('المبالغ المتأخرة', 'Overdue') }} · {{ money(total.overdue, total.currency) }}</li>
+          <li>{{ t('الرصيد الدائن', 'Available credit') }} · {{ money(total.customerCredit, total.currency) }}</li>
+        </ul>
+      }
+    </section>
+  }
+  @if (statement().length) {
+    <div class="platform-card finance-table">
+      <table>
+        <thead><tr><th>{{ t('التاريخ', 'Date') }}</th><th>{{ t('العملية', 'Transaction') }}</th>
+          <th>{{ t('المبلغ', 'Amount') }}</th><th>{{ t('المرجع', 'Reference') }}</th></tr></thead>
+        <tbody>@for (row of statement(); track row.id) {
+          <tr><td>{{ row.day }}</td><td>{{ label(row.kind) }}</td><td>{{ money(row.amount, row.currency) }}</td>
+            <td>
+              @if (row.kind === 'invoice' || row.kind === 'payment') {
+                <a [routerLink]="['/admin/' + row.kind + 's', row.id]"><bdi>{{ row.reference }}</bdi></a>
+              } @else {
+                <bdi>{{ row.reference }}</bdi>
+              }
+            </td></tr>
+        }</tbody>
+      </table>
+    </div>
+  } @else {
+    <platform-state kind="empty" [label]="t('لا توجد عمليات في هذه الفترة', 'No transactions in this period')" />
+  }
+  @if (mutationError(); as error) { <p role="alert">{{ error }}</p> }
+} @else if (results(); as list) {
+  @if (list.items.length) {
+    <div class="platform-card finance-table">
+      <table>
+        <thead><tr><th>{{ t('المرجع', 'Reference') }}</th><th>{{ t('المبلغ', 'Amount') }}</th>
+          <th>{{ t('التاريخ', 'Date') }}</th><th>{{ t('العميل', 'Customer') }}</th></tr></thead>
+        <tbody>@for (row of list.items; track row.id) {
+          <tr><td><a [routerLink]="['/admin/' + kind, row.id]"><bdi>{{ row.number ?? row.reference }}</bdi></a></td>
+            <td>{{ money(row.total ?? row.amount ?? 0, row.currency) }}</td><td>{{ row.dueOn ?? row.paidOn }}</td>
+            <td><a [routerLink]="['/admin/customers', row.customerId, 'finance']">{{ row.customerName ?? t('كشف الحساب', 'Statement') }}</a></td></tr>
+        }</tbody>
+      </table>
+    </div>
+  } @else {
+    <platform-state kind="empty" [label]="t('لا توجد نتائج', 'No results')" />
+  }
+  <div class="platform-actions">
+    <button class="platform-button" [disabled]="page() <= 1" (click)="load(page() - 1)">{{ t('السابق', 'Previous') }}</button>
+    <button class="platform-button" [disabled]="page() * list.pageSize >= list.totalCount" (click)="load(page() + 1)">{{ t('التالي', 'Next') }}</button>
+  </div>
+}
+<platform-dialog #dialog [label]="t('تأكيد العملية المالية', 'Confirm financial transaction')" [closeLabel]="t('إغلاق', 'Close')">
+  <form #editor="ngForm" class="finance-filters" (ngSubmit)="submit(dialog)">
+    @switch (command()) {
+      @case ('create') {
+        <label>{{ t('معرف الاشتراك', 'Subscription ID') }} <input name="subscription" [(ngModel)]="subscription" required /></label>
+        <label>{{ kind === 'invoices' ? t('الاستحقاق', 'Due date') : t('تاريخ الدفع', 'Payment date') }}
+          <input type="date" name="date" [(ngModel)]="date" required /></label>
+        @if (kind === 'invoices') {
+          @for (line of lines; track $index; let i = $index) {
+            <fieldset>
+              <legend>{{ t('البند', 'Line') }} {{ i + 1 }}</legend>
+              <label>{{ t('الوصف', 'Description') }} <input [name]="'description'+i" [(ngModel)]="line.description" maxlength="250" required /></label>
+              <label>{{ t('الكمية', 'Quantity') }} <input type="number" [name]="'quantity'+i" [(ngModel)]="line.quantity" min=".0001" step=".0001" required /></label>
+              <label>{{ t('سعر الوحدة', 'Unit price') }} <input type="number" [name]="'price'+i" [(ngModel)]="line.unitPrice" min="0" step=".0001" required /></label>
+              <label>{{ t('خصم ثابت', 'Fixed discount') }} <input type="number" [name]="'discount'+i" [(ngModel)]="line.fixedDiscount" min="0" step=".0001" required /></label>
+              <label>{{ t('نسبة الخصم', 'Discount %') }} <input type="number" [name]="'percent'+i" [(ngModel)]="line.percentDiscount" min="0" max="100" step=".0001" required /></label>
+              <label>{{ t('نسبة الضريبة', 'Tax %') }} <input type="number" [name]="'tax'+i" [(ngModel)]="line.taxRate" min="0" max="100" step=".0001" required /></label>
+            </fieldset>
+          }
+          <button type="button" class="platform-button" [disabled]="lines.length >= 100" (click)="addLine()">{{ t('إضافة بند', 'Add line') }}</button>
+        } @else {
+          <label>{{ t('المرجع', 'Reference') }} <input name="reference" [(ngModel)]="reference" maxlength="150" required /></label>
+          <label>{{ t('العملة', 'Currency') }} <input name="payCurrency" [(ngModel)]="paymentCurrency" maxlength="3" required /></label>
+          <label>{{ t('طريقة الدفع', 'Payment method') }}
+            <select name="method" [(ngModel)]="method" required>
+              <option value="">{{ t('اختر طريقة الدفع', 'Select payment method') }}</option>
+              @for (methodOption of paymentMethods(); track methodOption) {
+                <option [value]="methodOption">{{ methodOption }}</option>
+              }
+            </select>
+          </label>
+          @if (!paymentMethods().length) {
+            <button type="button" (click)="loadMethods()">{{ t('إعادة تحميل طرق الدفع', 'Reload payment methods') }}</button>
+          }
+          <label>{{ t('ملاحظة داخلية دون بيانات بطاقة أو حساب', 'Internal note without card or account data') }}
+            <textarea name="internalNote" [(ngModel)]="internalNote" maxlength="300"></textarea>
+          </label>
+        }
+      }
+      @case ('allocations') {
+        <label>{{ kind === 'invoices' ? t('معرف الدفعة', 'Payment ID') : t('معرف الفاتورة', 'Invoice ID') }}
+          <input name="target" [(ngModel)]="targetId" required /></label>
+      }
+      @case ('allocation-reversals') {
+        <label>{{ t('معرف التخصيص', 'Allocation ID') }} <input name="reversal" [(ngModel)]="reversalId" required /></label>
+        <label>{{ kind === 'invoices' ? t('معرف الدفعة', 'Payment ID') : t('معرف الفاتورة', 'Invoice ID') }}
+          <input name="target" [(ngModel)]="targetId" required /></label>
+      }
+    }
+    @if (command() === 'verify-opening-credit') {
+      <p>{{ t('طابق الدفعة مع السجل السابق. أدخل الجزء المتاح فقط، أو صفراً إذا سُوّيت الدفعة بالكامل.', 'Reconcile the receipt against prior records. Enter only the unused amount, or zero if already settled.') }}</p>
+      <label>{{ t('المبلغ المعتمد', 'Approved amount') }}
+        <input name="approvedAmount" type="number" min="0" [max]="detail()?.payment?.amount ?? 0" step=".0001" [(ngModel)]="amount" required />
+      </label>
+      <label>{{ t('مرجع المطابقة', 'Reconciliation reference') }}
+        <input name="openingEvidence" maxlength="150" [(ngModel)]="openingEvidence" required />
+      </label>
+    }
+    @if (command() !== 'issue' && command() !== 'void' && command() !== 'verify-opening-credit' && (command() !== 'create' || kind === 'payments')) {
+      <label>{{ t('المبلغ', 'Amount') }} <input name="amount" type="number" min=".0001" step=".0001" [(ngModel)]="amount" required /></label>
+    }
+    @if (command() !== 'create') {
+      <label>{{ t('السبب', 'Reason') }} <textarea name="reason" [(ngModel)]="reason" maxlength="300" required></textarea></label>
+    }
+    @if (mutationError(); as error) { <p role="alert">{{ error }}</p> }
+    <button class="platform-button" [disabled]="saving() || editor.invalid">
+      {{ saving() ? t('جارٍ الحفظ', 'Saving') : t('تأكيد وحفظ', 'Confirm and save') }}
+    </button>
+  </form>
+</platform-dialog>

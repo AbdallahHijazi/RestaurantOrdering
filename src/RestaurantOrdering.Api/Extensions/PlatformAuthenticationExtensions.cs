@@ -48,7 +48,7 @@ public static class PlatformAuthenticationExtensions
                 var origins = settings.Value.AllowedOrigins;
                 if (settings.Value.Enabled && origins.Length > 0)
                     policy.WithOrigins(origins).WithMethods("GET", "POST")
-                        .WithHeaders("Authorization", "Content-Type", "X-Platform-Request").AllowCredentials();
+                        .WithHeaders("Authorization", "Content-Type", "X-Platform-Request", "Idempotency-Key").AllowCredentials();
             }));
 
         services.AddAuthentication().AddJwtBearer(PlatformAccess.Scheme);

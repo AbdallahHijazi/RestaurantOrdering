@@ -86,3 +86,12 @@ p { margin-block: var(--platform-space-sm); }
 @media (min-width: t.$desktop) {
   .platform-shell { grid-template-columns: 15rem minmax(0, 1fr); }
 }
+
+@media print {
+  .platform-admin-shell:has([data-invoice-print]) {
+    display: block;
+    min-block-size: auto;
+    .shell-sidebar, .shell-topbar, .shell-drawer, .shell-skip { display: none; }
+    .shell-workspace, .shell-content { display: block; margin: 0; padding: 0; overflow: visible; }
+  }
+}

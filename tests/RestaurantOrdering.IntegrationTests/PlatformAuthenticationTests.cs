@@ -223,37 +223,43 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, owner.StatusCode);
     }
 
-    [Fact]
-    public async Task RolePolicy_GrantsTheDashboardOnlyToItsAuthorizedRoles()
+    public static IEnumerable<object[]> DashboardRoleCases => PlatformAccess.Roles.Select(role => new object[] { role });
+
+    [Theory]
+    [MemberData(nameof(DashboardRoleCases))]
+    public async Task RolePolicy_GrantsTheDashboardOnlyToItsAuthorizedRoles(string role)
     {
         Assert.True(await BootstrapAsync(OwnerEmail));
         using var client = CreateClient();
-        foreach (var role in PlatformAccess.Roles)
+        var email = role == PlatformAccess.Owner ? OwnerEmail : $"{role}@test.local";
+        if (role != PlatformAccess.Owner) await CreateUserAsync(email, role);
+        var session = await SignInAsync(client, email);
+        using var me = await GetAsync(client, Auth + "/me", session.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var profile = await me.Content.ReadFromJsonAsync<PlatformProfile>();
+        Assert.Equal(new[] { role }, profile!.Roles);
+        var dashboardGranted = role is PlatformAccess.Owner or PlatformAccess.Administrator;
+        var permissions = role switch
         {
-            var email = role == PlatformAccess.Owner ? OwnerEmail : $"{role}@test.local";
-            if (role != PlatformAccess.Owner) await CreateUserAsync(email, role);
-            var session = await SignInAsync(client, email);
-            using var me = await GetAsync(client, Auth + "/me", session.AccessToken);
-            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-            var profile = await me.Content.ReadFromJsonAsync<PlatformProfile>();
-            Assert.Equal(new[] { role }, profile!.Roles);
-            var dashboardGranted = role is PlatformAccess.Owner or PlatformAccess.Administrator;
-            var permissions = role switch
-            {
-                PlatformAccess.Owner => new[] { PlatformAccess.Restaurants, PlatformAccess.Customers, PlatformAccess.Plans,
-                    PlatformAccess.Subscriptions, PlatformAccess.Payments, PlatformAccess.OwnerAccess, PlatformAccess.ViewDashboard,
-                    PlatformAccess.ReadOwnProfile }.Order(StringComparer.Ordinal).ToArray(),
-                PlatformAccess.Administrator => new[] { PlatformAccess.Customers, PlatformAccess.Restaurants,
-                    PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile },
-                PlatformAccess.AiObserver => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
-                PlatformAccess.AiBudgetOperator => new[] { PlatformAccess.WriteRestaurantAiBudget, PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
-                PlatformAccess.AiSettlementOperator => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReconcileAiOperations, PlatformAccess.ReadOwnProfile },
-                _ => new[] { PlatformAccess.ReadOwnProfile }
-            };
-            Assert.Equal(permissions, profile.Permissions);
-            using var dashboard = await GetAsync(client, Dashboard, session.AccessToken);
-            Assert.Equal(dashboardGranted ? HttpStatusCode.NoContent : HttpStatusCode.Forbidden, dashboard.StatusCode);
-        }
+            PlatformAccess.Owner => new[] { PlatformAccess.Restaurants, PlatformAccess.Customers, PlatformAccess.Plans,
+                PlatformAccess.Subscriptions, PlatformAccess.Payments, PlatformAccess.OwnerAccess, PlatformAccess.ViewDashboard,
+                PlatformAccess.ReadOwnProfile }.Order(StringComparer.Ordinal).ToArray(),
+            PlatformAccess.Administrator => new[] { PlatformAccess.Customers, PlatformAccess.Restaurants,
+                PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.AiObserver => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.AiBudgetOperator => new[] { PlatformAccess.WriteRestaurantAiBudget, PlatformAccess.ReadAiOperations, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.AiSettlementOperator => new[] { PlatformAccess.ReadAiOperations, PlatformAccess.ReconcileAiOperations, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceReader => new[] { PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceClerk => new[] { PlatformAccess.FinanceCreate, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceIssuer => new[] { PlatformAccess.FinanceIssue, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceCorrector => new[] { PlatformAccess.FinanceCorrect, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceRefundOperator => new[] { PlatformAccess.FinanceRead, PlatformAccess.FinanceRefund, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.FinanceExporter => new[] { PlatformAccess.FinanceExport, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            _ => new[] { PlatformAccess.ReadOwnProfile }
+        };
+        Assert.Equal(permissions, profile.Permissions);
+        using var dashboard = await GetAsync(client, Dashboard, session.AccessToken);
+        Assert.Equal(dashboardGranted ? HttpStatusCode.NoContent : HttpStatusCode.Forbidden, dashboard.StatusCode);
     }
 
     [Fact]

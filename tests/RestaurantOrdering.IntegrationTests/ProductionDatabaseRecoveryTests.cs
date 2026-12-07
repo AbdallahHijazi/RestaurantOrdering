@@ -17,7 +17,7 @@ public sealed partial class AiBudgetEnforcementTests
     {
         // This fixture explicitly uses Windows LocalDB. It cannot target an operating database.
         var builder = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("RESTAURANT_PHASE4B_TEST_SQLSERVER"));
-        Assert.Equal(@"(localdb)\MSSQLLocalDB", builder.DataSource);
+        Assert.True(IsRecoveryLocalDb(builder.DataSource));
         const string prefix = "RestaurantOrdering_TranslationPhase1_Verification_";
         Assert.StartsWith(prefix, builder.InitialCatalog);
         var stamp = Guid.NewGuid().ToString("N")[..10];
@@ -70,7 +70,8 @@ public sealed partial class AiBudgetEnforcementTests
             await Execute($"BACKUP DATABASE [{source}] TO DISK=N'{backup}' WITH COPY_ONLY,CHECKSUM;");
             await Execute($"RESTORE VERIFYONLY FROM DISK=N'{backup}' WITH CHECKSUM;");
             await Execute($"RESTORE DATABASE [{target}] FROM DISK=N'{backup}' WITH CHECKSUM,{string.Join(",", moves)};");
-            await Execute($"DBCC CHECKDB (N'{target}') WITH NO_INFOMSGS;");
+            // Keep the full integrity check while avoiding parallel memory grants on the local test instance.
+            await Execute($"DBCC CHECKDB (N'{target}') WITH NO_INFOMSGS, MAXDOP = 1;");
         }
 
         try
@@ -121,8 +122,11 @@ public sealed partial class AiBudgetEnforcementTests
         {
             var connection = Environment.GetEnvironmentVariable("RESTAURANT_PHASE4B_TEST_SQLSERVER");
             if (string.IsNullOrWhiteSpace(connection) ||
-                new SqlConnectionStringBuilder(connection).DataSource != @"(localdb)\MSSQLLocalDB")
+                !IsRecoveryLocalDb(new SqlConnectionStringBuilder(connection).DataSource))
                 Skip = "Requires the isolated Windows LocalDB recovery fixture.";
         }
     }
+
+    private static bool IsRecoveryLocalDb(string instance) =>
+        instance is @"(localdb)\MSSQLLocalDB" or @"(localdb)\RestaurantOrderingRecoveryTest";
 }

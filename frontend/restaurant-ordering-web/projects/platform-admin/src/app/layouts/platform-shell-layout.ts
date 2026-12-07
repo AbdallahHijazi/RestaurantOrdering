@@ -46,6 +46,9 @@ export class PlatformShellLayout {
   protected readonly collapsed = computed(() => this.collapsedChoice() ?? this.width() < 1024);
   protected readonly canAiOperations = computed(() => this.user()?.permissions.includes('platform.ai.read') ?? false);
   protected canUseCommercial(path: string): boolean {
+    if (path === 'payments' || path === 'invoices') {
+      return this.user()?.permissions.includes('platform.finance.read') ?? false;
+    }
     return this.user()?.permissions.includes('platform.commercial.' + path) ?? false;
   }
   protected readonly canDashboard = computed(() => this.user()?.permissions.includes('platform.dashboard.view') ?? false);

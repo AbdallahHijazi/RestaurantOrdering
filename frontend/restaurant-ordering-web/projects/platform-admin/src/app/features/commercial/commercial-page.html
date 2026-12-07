@@ -71,6 +71,9 @@
             <button type="button" (click)="edit(editor, customer)">{{ t('تعديل', 'Edit') }}</button>
           </div>
           <p><bdi>{{ customer['email'] }}</bdi> · <bdi>{{ customer['phone'] }}</bdi></p>
+          @if (may('platform.finance.read')) {
+            <a [routerLink]="['/admin/customers', customer.id, 'finance']">{{ t('كشف الحساب', 'Financial statement') }}</a>
+          }
           <h3>{{ t('المطاعم', 'Restaurants') }}</h3>
           @for (restaurant of info.restaurants ?? []; track restaurant.id) {
             <a [routerLink]="['/admin/restaurants', restaurant.id]"><bdi>{{ rowName(restaurant) }}</bdi></a>
@@ -143,13 +146,21 @@
             <h2>{{ current['planName'] }} · {{ state(current) }}</h2>
             <p><bdi>{{ current['startsOn'] }}</bdi> — <bdi>{{ current['endsBefore'] }}</bdi> · <bdi>{{ money(current['price'], current['currency']) }}</bdi></p>
             <a [routerLink]="['/admin/restaurants', current['restaurantId']]">{{ t('المطعم المرتبط', 'Linked restaurant') }}</a>
+            @if (may('platform.finance.read')) {
+              <div class="line">
+                <a routerLink="/admin/invoices" [queryParams]="{subscriptionId: current.id}">{{ t('فواتير الاشتراك', 'Subscription invoices') }}</a>
+                <a routerLink="/admin/payments" [queryParams]="{subscriptionId: current.id}">{{ t('دفعات الاشتراك', 'Subscription payments') }}</a>
+              </div>
+            }
             <div class="line">
               @for (action of ['activate', 'renew', 'change-plan', 'suspend', 'cancel']; track action) {
                 <button type="button" (click)="edit(editor, current, action)">{{ label(action) }}</button>
               }
             </div>
             @if (may('platform.commercial.payments')) {
-              <button type="button" (click)="edit(editor, current, 'payment')">{{ t('تسجيل دفعة', 'Record payment') }}</button>
+              @if (may('platform.finance.create')) {
+                <button type="button" (click)="edit(editor, current, 'payment')">{{ t('تسجيل دفعة', 'Record payment') }}</button>
+              }
               @for (payment of info.payments ?? []; track payment.id) {
                 <p><bdi>{{ payment['paidOn'] }}</bdi> · <bdi>{{ payment['reference'] }}</bdi> · <bdi>{{ money(payment['amount'], payment['currency']) }}</bdi></p>
               } @empty { <p>{{ t('لا توجد دفعات مسجلة', 'No recorded payments') }}</p> }

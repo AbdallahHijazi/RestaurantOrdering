@@ -277,17 +277,20 @@ if (args is ["--set-deployment-ai-baseline"])
     return;
 }
 
-if (args.FirstOrDefault() == "--grant-platform-ai-role")
+if (args.FirstOrDefault() is "--grant-platform-ai-role" or "--grant-platform-finance-role")
 {
     if (args is not [_, var targetId, var role])
     {
-        app.Logger.LogWarning("Usage: --grant-platform-ai-role <account-id> <role>.");
+        app.Logger.LogWarning("Use the offline role grant command with an account ID and role.");
         Environment.ExitCode = 1;
         return;
     }
 
     await using var scope = app.Services.CreateAsyncScope();
-    Environment.ExitCode = await PlatformAiRoleProvisioning.GrantAsync(scope.ServiceProvider, targetId, role) ? 0 : 1;
+    var granted = args[0] == "--grant-platform-finance-role"
+        ? await PlatformAiRoleProvisioning.GrantFinanceAsync(scope.ServiceProvider, targetId, role)
+        : await PlatformAiRoleProvisioning.GrantAsync(scope.ServiceProvider, targetId, role);
+    Environment.ExitCode = granted ? 0 : 1;
     return;
 }
 

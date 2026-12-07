@@ -16,6 +16,8 @@ public sealed class PlatformDashboardController(CommercialService commerce, ICon
     {
         if (!config.GetValue<bool>("Commercial:Enabled")) return NoContent();
         var profile = HttpContext.Items[typeof(PlatformProfile)] as PlatformProfile;
-        return Ok(await commerce.DashboardAsync(profile?.Permissions.Contains(PlatformAccess.Payments) == true, ct));
+        return Ok(await commerce.DashboardAsync(profile?.Permissions.Contains(PlatformAccess.Payments) == true ||
+            profile?.Permissions.Contains(PlatformAccess.FinanceRead) == true, ct,
+            profile?.Permissions.Contains(PlatformAccess.FinanceRead) == true));
     }
 }

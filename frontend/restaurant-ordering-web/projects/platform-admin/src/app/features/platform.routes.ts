@@ -28,6 +28,12 @@ export const platformRoutes: Routes = [
     canMatch: [platformPermissionGuard('platform.ai.read')],
     loadComponent: () => import('./ai-operations/ai-operations-page').then((module) => module.AiOperationsPage),
   },
+  ...['payments', 'invoices', 'payments/:id', 'invoices/:id', 'financial-reports', 'customers/:customerId/finance'].map(path => ({
+    path,
+    data: { financeKind: path.split('/')[0] },
+    canMatch: [platformPermissionGuard('platform.finance.read')],
+    loadComponent: () => import('./finance/finance-page').then(module => module.FinancePage),
+  })),
   ...commercialRoutes,
   { path: '**', redirectTo: '/404' },
 ];

@@ -85,6 +85,7 @@ public sealed class PlatformCommercialController(CommercialService commerce, ICo
 
     [HttpPost("subscriptions/{id:guid}/payments")]
     [Authorize(Policy = PlatformAccess.Payments)]
+    [Authorize(Policy = PlatformAccess.FinanceCreate)]
     public async Task<IActionResult> Payment(Guid id, PaymentInput input, CancellationToken ct) =>
         Ok(await commerce.RecordPaymentAsync(id, input, MutationActor(), ct));
 

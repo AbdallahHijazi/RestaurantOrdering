@@ -16,7 +16,7 @@ public sealed partial class AiBudgetEnforcementTests
     {
         await using var fixture = await BudgetFixture.CreateAsync(enablePlatform: true, enableCommercial: true);
         await BootstrapPlatformAsync(fixture);
-        var (admin, actor) = await SignInPlatformAiAsync(fixture, PlatformAccess.Owner);
+        var (admin, actor) = await SignInPlatformAiAsync(fixture, PlatformAccess.Owner, PlatformAccess.FinanceClerk);
         var (limited, _) = await SignInPlatformAiAsync(fixture, PlatformAccess.Administrator);
         using var platform = admin;
         using var platformAdministrator = limited;
@@ -50,6 +50,7 @@ public sealed partial class AiBudgetEnforcementTests
         using var owner = fixture.Factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         owner.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", signedIn.GetProperty("accessToken").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync(api + "/restaurants")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync("/api/v1/platform/finance/invoices")).StatusCode);
 
         var catalog = "/api/v1/admin/restaurants/" + restaurantId;
         var category = await PostJson(owner, catalog + "/categories", new { NameAr = "أصناف", NameEn = "Meals", IsActive = true });

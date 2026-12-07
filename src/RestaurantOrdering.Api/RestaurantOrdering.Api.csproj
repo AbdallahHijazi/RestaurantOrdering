@@ -8,6 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Extensions/PlatformInvoice.typ" LogicalName="PlatformInvoice.typ" />
+    <EmbeddedResource Include="Extensions/InvoiceFonts/Cairo.ttf" LogicalName="PlatformInvoice.Cairo.ttf" />
+    <None Update="Extensions/InvoiceFonts/OFL-Cairo.txt" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <PrivateAssets>all</PrivateAssets>

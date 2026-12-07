@@ -15,7 +15,7 @@ using RestaurantOrdering.Infrastructure.Persistence;
 
 namespace RestaurantOrdering.Infrastructure.Commercial;
 
-public sealed class CommercialService(ApplicationDbContext db, UserManager<ApplicationUser> users,
+public sealed partial class CommercialService(ApplicationDbContext db, UserManager<ApplicationUser> users,
     IPublishedTranslationWriter catalog, IDateTimeService clock)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.UtcNow);
@@ -76,7 +76,9 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
             History = await db.Set<CommercialAudit>().AsNoTracking().Where(x => x.SubjectId == id)
                 .OrderByDescending(x => x.OccurredUtc).ThenByDescending(x => x.Id).ToListAsync(ct),
             Payments = showPayments ? await db.Set<CommercialPayment>().AsNoTracking().Where(x => x.SubscriptionId == id)
-                .OrderByDescending(x => x.PaidOn).ToListAsync(ct) : null
+                .OrderByDescending(x => x.PaidOn)
+                .Select(x => new { x.Id, x.SubscriptionId, x.Reference, x.Amount, x.Currency, x.PaidOn, x.ActorId })
+                .ToListAsync(ct) : null
         };
     }
 
@@ -206,6 +208,8 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
             if (input.Trial && input.EndsBefore <= Today)
                 throw new ConflictException("A trial cannot start with an expired term.");
             row.State = input.Trial ? SubscriptionState.Trial : SubscriptionState.Draft;
+            if (!input.Trial)
+                await InvoiceSubscriptionTermAsync(row, actor, ct);
             AuditSubscription(row, input.Trial ? "subscription.trial" : "subscription.created", actor);
             return row;
         }, ct);
@@ -229,6 +233,7 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
                     if (row.EndsBefore <= Today) row.StartsOn = Today;
                     row.EndsBefore = newEnd;
                     row.State = SubscriptionState.Active;
+                    await InvoiceSubscriptionTermAsync(row, actor, ct);
                     break;
                 case "change-plan" when customer.Active && row.State is not SubscriptionState.Cancelled && input.PlanId.HasValue:
                     await ApplyPlanAsync(row, input.PlanId.Value, input.CustomPrice, ct);
@@ -253,26 +258,44 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
         }, ct);
 
     public Task<CommercialPayment> RecordPaymentAsync(Guid id, PaymentInput input, Guid actor, CancellationToken ct) =>
-        WriteAsync(async () =>
+        WriteAsync(() => AddPaymentAsync(id, input, actor, ct), ct);
+
+    private async Task<CommercialPayment> AddPaymentAsync(Guid id, PaymentInput input, Guid actor, CancellationToken ct)
+    {
+        var row = await FindAsync<CommercialSubscription>(id, ct);
+        var reference = Required(input.Reference).ToUpperInvariant();
+        var currency = Currency(input.Currency);
+        var method = string.IsNullOrWhiteSpace(input.Method) ? null : input.Method.Trim().ToLowerInvariant();
+        var note = string.IsNullOrWhiteSpace(input.InternalNote) ? null : input.InternalNote.Trim();
+        ValidateFinancialAmount(input.Amount, currency);
+        if (reference.Length > 150 || method?.Length > 40 || note?.Length > 300)
+            throw new ConflictException("The payment details exceed their allowed length.");
+        if (ContainsCardNumber(reference) || ContainsCardNumber(note))
+            throw new ConflictException("Do not include card numbers in payment details.");
+        if (currency != row.Currency || input.PaidOn == default || input.PaidOn > Today)
+            throw new ConflictException("Use the contracted currency and a payment date no later than today.");
+        var existing = await db.Set<CommercialPayment>().SingleOrDefaultAsync(x => x.SubscriptionId == id && x.Reference == reference, ct);
+        if (existing is not null)
         {
-            ValidateAmount(input.Amount, positive: true);
-            var row = await FindAsync<CommercialSubscription>(id, ct);
-            var reference = Required(input.Reference).ToUpperInvariant();
-            var currency = Currency(input.Currency);
-            if (currency != row.Currency || input.PaidOn == default || input.PaidOn > Today)
-                throw new ConflictException("Use the contracted currency and a payment date no later than today.");
-            var existing = await db.Set<CommercialPayment>().SingleOrDefaultAsync(x => x.SubscriptionId == id && x.Reference == reference, ct);
-            if (existing is not null)
-            {
-                if (existing.Amount != input.Amount || existing.Currency != currency || existing.PaidOn != input.PaidOn)
-                    throw new ConflictException("The payment reference is already used with different details.");
-                return existing;
-            }
-            var payment = Add(new CommercialPayment { SubscriptionId = id, Amount = input.Amount,
-                Currency = currency, Reference = reference, PaidOn = input.PaidOn, ActorId = actor });
-            Audit(id, "payment.recorded", actor, new { PaymentId = payment.Id, payment.Amount, payment.Currency, payment.PaidOn });
-            return payment;
-        }, ct);
+            if (existing.Amount != input.Amount || existing.Currency != currency || existing.PaidOn != input.PaidOn ||
+                existing.Method != method || existing.InternalNote != note)
+                throw new ConflictException("The payment reference is already used with different details.");
+            return existing;
+        }
+        var references = from receipt in db.Set<CommercialPayment>()
+                         join subscription in db.Set<CommercialSubscription>() on receipt.SubscriptionId equals subscription.Id
+                         where subscription.CustomerId == row.CustomerId && receipt.Reference == reference && receipt.Currency == currency
+                         select receipt.Id;
+        if (await references.AnyAsync(ct))
+            throw new ConflictException("The payment reference is already used for this customer and currency.");
+        var payment = Add(new CommercialPayment { SubscriptionId = id, Amount = input.Amount,
+            Currency = currency, Reference = reference, PaidOn = input.PaidOn, ActorId = actor, Method = method,
+            InternalNote = note });
+        var snapshot = new { PaymentId = payment.Id, payment.Amount, payment.Currency, payment.PaidOn };
+        Audit(id, "payment.recorded", actor, snapshot);
+        FinancialAudit(payment.Id, "payment.recorded", actor, snapshot);
+        return payment;
+    }
 
     public Task<object> IssueOwnerAccessAsync(Guid restaurantId, Guid actor, CancellationToken ct) =>
         WriteAsync<object>(async () =>
@@ -305,7 +328,7 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
             return true;
         }, ct);
 
-    public async Task<object> DashboardAsync(bool showRevenue, CancellationToken ct)
+    public async Task<object> DashboardAsync(bool showRevenue, CancellationToken ct, bool showLedger = false)
     {
         var today = Today;
         var soon = today.AddDays(30);
@@ -329,6 +352,10 @@ public sealed class CommercialService(ApplicationDbContext db, UserManager<Appli
                 .Select(x => new { Id = x.Key.PlanId, Name = x.Key.PlanName, Count = x.Count() }).OrderBy(x => x.Name).ToListAsync(ct),
             Collected = showRevenue ? await db.Set<CommercialPayment>().GroupBy(x => x.Currency)
                 .Select(x => new { Currency = x.Key, Amount = x.Sum(p => p.Amount) }).OrderBy(x => x.Currency).ToListAsync(ct) : null,
+            FinancialTotals = showLedger ? await FinancialTotalsAsync(null, ct) : null,
+            Arr = showLedger ? await active.GroupBy(x => x.Currency)
+                .Select(x => new { Currency = x.Key, Amount = x.Sum(p => p.Cycle == BillingCycle.Annual ? p.Price : p.Price * 12m) })
+                .OrderBy(x => x.Currency).ToListAsync(ct) : null,
             Mrr = showRevenue ? await active.GroupBy(x => x.Currency)
                 .Select(x => new { Currency = x.Key,
                     Amount = x.Sum(p => p.Cycle == BillingCycle.Annual ? p.Price / 12m : p.Price) })
@@ -499,5 +526,6 @@ public sealed record SubscriptionInput(Guid RestaurantId, Guid CustomerId, Guid 
 public sealed record SubscriptionChange([Required, MaxLength(20)] string Action, Guid Version, DateOnly? EndsBefore,
     Guid? PlanId, decimal? CustomPrice);
 public sealed record PaymentInput([Required, MaxLength(150)] string Reference, decimal Amount,
-    [Required, StringLength(3)] string Currency, DateOnly PaidOn);
+    [Required, StringLength(3)] string Currency, DateOnly PaidOn, [MaxLength(40)] string? Method = null,
+    [MaxLength(300)] string? InternalNote = null);
 

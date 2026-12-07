@@ -176,7 +176,8 @@ public sealed partial class AiBudgetEnforcementTests
             .CreateAsync("platform-owner@test.local", PlatformTestPassword));
     }
 
-    private static async Task<(HttpClient Client, Guid Id)> SignInPlatformAiAsync(BudgetFixture fixture, string role)
+    private static async Task<(HttpClient Client, Guid Id)> SignInPlatformAiAsync(BudgetFixture fixture, string role,
+        params string[] additionalRoles)
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<PlatformUser>>();
@@ -184,6 +185,8 @@ public sealed partial class AiBudgetEnforcementTests
         var user = new PlatformUser { Id = Guid.NewGuid(), Email = email, UserName = email };
         Assert.True((await users.CreateAsync(user, PlatformTestPassword)).Succeeded);
         Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
+        if (additionalRoles.Length > 0)
+            Assert.True((await users.AddToRolesAsync(user, additionalRoles)).Succeeded);
 
         var client = fixture.Factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add("X-Platform-Request", "1");

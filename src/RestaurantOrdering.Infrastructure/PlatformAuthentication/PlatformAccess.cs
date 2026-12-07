@@ -16,6 +16,18 @@ public static class PlatformAccess
     public const string Plans = "platform.commercial.plans";
     public const string Subscriptions = "platform.commercial.subscriptions";
     public const string Payments = "platform.commercial.payments";
+    public const string FinanceRead = "platform.finance.read";
+    public const string FinanceCreate = "platform.finance.create";
+    public const string FinanceIssue = "platform.finance.issue";
+    public const string FinanceCorrect = "platform.finance.correct";
+    public const string FinanceRefund = "platform.finance.refund";
+    public const string FinanceExport = "platform.finance.export";
+    public const string FinanceReader = "PlatformFinanceReader";
+    public const string FinanceClerk = "PlatformFinanceClerk";
+    public const string FinanceIssuer = "PlatformFinanceIssuer";
+    public const string FinanceCorrector = "PlatformFinanceCorrector";
+    public const string FinanceRefundOperator = "PlatformFinanceRefundOperator";
+    public const string FinanceExporter = "PlatformFinanceExporter";
     public const string OwnerAccess = "platform.commercial.owner-access";
     public const string ReadOwnProfile = "platform.profile.read";
     public const string ViewDashboard = "platform.dashboard.view";
@@ -33,10 +45,18 @@ public static class PlatformAccess
             [Auditor] = [ReadOwnProfile],
             [AiObserver] = [ReadOwnProfile, ReadAiOperations],
             [AiBudgetOperator] = [ReadOwnProfile, ReadAiOperations, WriteRestaurantAiBudget],
-            [AiSettlementOperator] = [ReadOwnProfile, ReadAiOperations, ReconcileAiOperations]
+            [AiSettlementOperator] = [ReadOwnProfile, ReadAiOperations, ReconcileAiOperations],
+            [FinanceReader] = [ReadOwnProfile, FinanceRead],
+            [FinanceClerk] = [ReadOwnProfile, FinanceRead, FinanceCreate],
+            [FinanceIssuer] = [ReadOwnProfile, FinanceRead, FinanceIssue],
+            [FinanceCorrector] = [ReadOwnProfile, FinanceRead, FinanceCorrect],
+            [FinanceRefundOperator] = [ReadOwnProfile, FinanceRead, FinanceRefund],
+            [FinanceExporter] = [ReadOwnProfile, FinanceRead, FinanceExport]
         };
 
     public static IEnumerable<string> Roles => Grants.Keys;
+    public static bool IsFinanceRole(string role) => role is FinanceReader or FinanceClerk or FinanceIssuer
+        or FinanceCorrector or FinanceRefundOperator or FinanceExporter;
     public static IEnumerable<string> DefinedPermissions => Grants.Values.SelectMany(permissions => permissions).Distinct(StringComparer.Ordinal);
 
     public static string[] Permissions(IEnumerable<string> roles) =>

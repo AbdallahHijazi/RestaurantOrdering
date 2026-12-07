@@ -62,8 +62,11 @@ public sealed class CommercialSubscription : CommercialRecord
 public sealed class CommercialPayment
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Version { get; set; } = Guid.NewGuid();
     public Guid SubscriptionId { get; set; }
     public string Reference { get; set; } = "";
+    public string? Method { get; set; }
+    public string? InternalNote { get; set; }
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "";
     public DateOnly PaidOn { get; set; }

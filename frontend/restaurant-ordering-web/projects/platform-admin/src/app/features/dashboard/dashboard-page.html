@@ -34,8 +34,42 @@
         <h3>{{ t('المدفوعات المحصّلة', 'Collected payments') }}</h3>
         @for (amount of collected; track amount.currency) { <p><bdi>{{ money(amount) }}</bdi></p> }
         @empty { <p>{{ t('لا توجد مدفوعات مسجلة', 'No recorded payments') }}</p> }
+        @for (amount of metrics()?.arr ?? []; track amount.currency) {
+          <p>{{ t('الإيراد السنوي المتوقع', 'Projected annual recurring revenue') }} · <bdi>{{ money(amount) }}</bdi></p>
+        }
+        @for (value of metrics()?.financialTotals ?? []; track value.currency) {
+          <dl>
+            <dt>{{ t('صافي المقبوضات', 'Net receipts') }}</dt>
+            <dd><bdi>{{ money({currency: value.currency, amount: value.netReceipts}) }}</bdi></dd>
+            <dt>{{ t('المبالغ المستردة', 'Refunded') }}</dt>
+            <dd><bdi>{{ money({currency: value.currency, amount: value.refunded}) }}</bdi></dd>
+            <dt>{{ t('المبالغ المستحقة', 'Outstanding') }}</dt>
+            <dd><bdi>{{ money({currency: value.currency, amount: value.outstanding}) }}</bdi></dd>
+            <dt>{{ t('المبالغ المتأخرة', 'Overdue') }}</dt>
+            <dd><bdi>{{ money({currency: value.currency, amount: value.overdue}) }}</bdi></dd>
+          </dl>
+        }
       } @else {
         <div class="dashboard-unavailable dashboard-plot">{{ text.revenue[2] }}</div>
+      }
+      @if (mayReadAi()) {
+        <h3>{{ t('تكلفة AI المقدّرة لهذا الشهر', 'Estimated AI cost this month') }}</h3>
+        @if (aiLoading()) {
+          <platform-state kind="loading" [label]="t('جارٍ تحميل تكاليف AI', 'Loading AI costs')" />
+        } @else if (aiFailed()) {
+          <platform-state kind="error" [label]="t('تعذّر تحميل تكاليف AI', 'Unable to load AI costs')">
+            <button type="button" (click)="loadAi()">{{ t('إعادة المحاولة', 'Retry') }}</button>
+          </platform-state>
+        } @else if (ai(); as usage) {
+          @if (usage.currency && usage.totals.estimatedCost !== null) {
+            <bdi>{{ money({ currency: usage.currency, amount: usage.totals.estimatedCost }) }}</bdi>
+          } @else {
+            <p>{{ t('لا تتوفر تكلفة مقدّرة', 'No cost estimate available') }}</p>
+          }
+          @if (usage.totals.unknownCost > 0) {
+            <p>{{ t('عمليات بتكلفة مجهولة', 'Operations with unknown cost') }} · {{ number(usage.totals.unknownCost) }}</p>
+          }
+        }
       }
     </section>
     <div class="dashboard-breakdown">
