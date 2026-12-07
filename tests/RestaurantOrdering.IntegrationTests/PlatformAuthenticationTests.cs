@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using RestaurantOrdering.Api.Extensions;
@@ -69,6 +70,7 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
                     ["PlatformJwt:Enabled"] = "true",
                     ["PlatformJwt:SigningKey"] = PlatformKey,
                     ["PlatformJwt:AllowedOrigins:0"] = "https://trusted-platform.test",
+                    ["PlatformJwt:PublicOrigin"] = "https://localhost",
                     ["ConnectionStrings:PlatformConnection"] =
                         $"Server={SqlServerInstance};Database={_database};Integrated Security=True;TrustServerCertificate=True;Encrypt=False"
                 }));
@@ -255,6 +257,10 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
             PlatformAccess.FinanceCorrector => new[] { PlatformAccess.FinanceCorrect, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
             PlatformAccess.FinanceRefundOperator => new[] { PlatformAccess.FinanceRead, PlatformAccess.FinanceRefund, PlatformAccess.ReadOwnProfile },
             PlatformAccess.FinanceExporter => new[] { PlatformAccess.FinanceExport, PlatformAccess.FinanceRead, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.TeamReader => new[] { PlatformAccess.ReadOwnProfile, PlatformAccess.ReadRoles, PlatformAccess.ReadTeam }.Order(StringComparer.Ordinal).ToArray(),
+            PlatformAccess.TeamOperator => new[] { PlatformAccess.ReadOwnProfile, PlatformAccess.ReadRoles, PlatformAccess.WriteRoles,
+                PlatformAccess.ReadTeam, PlatformAccess.WriteTeam, PlatformAccess.ReadAccountAudit }.Order(StringComparer.Ordinal).ToArray(),
+            PlatformAccess.NotificationReader => new[] { PlatformAccess.ReadNotifications, PlatformAccess.ReadOwnProfile },
             _ => new[] { PlatformAccess.ReadOwnProfile }
         };
         Assert.Equal(permissions, profile.Permissions);
@@ -604,6 +610,197 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<PlatformOwnerBootstrapper>().CreateAsync(email, Password);
+    }
+
+    [Fact]
+    public async Task TeamInvitationAndCustomRoleCannotEscalateAndRevokeActiveSessions()
+    {
+        Assert.True(await BootstrapAsync(OwnerEmail));
+        using var client = CreateClient();
+        var owner = await SignInAsync(client, OwnerEmail);
+        using (var initiallyDenied = await GetAsync(client, "/api/v1/platform/team/users", owner.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, initiallyDenied.StatusCode);
+        await ChangeUserAsync(OwnerEmail, async (manager, user) =>
+            Assert.True((await manager.AddToRolesAsync(user, [PlatformAccess.TeamOperator, PlatformAccess.NotificationReader])).Succeeded));
+        owner = await SignInAsync(client, OwnerEmail);
+        const string team = "/api/v1/platform/team";
+        const string email = "delegated-user@test.local";
+        var account = await Read(await Send(team + "/users", new { Email = email, DisplayName = "Delegated account" }, owner.AccessToken));
+        var accountPath = team + "/users/" + account.GetProperty("id").GetGuid();
+        var created = await Read(await GetAsync(client, accountPath, owner.AccessToken));
+        var version = created.GetProperty("version").GetString();
+        var role = await Read(await Send(team + "/roles",
+            new { Name = "Dashboard operator", Permissions = new[] { PlatformAccess.ViewDashboard, PlatformAccess.ReadOwnProfile } }, owner.AccessToken));
+        var roleId = role.GetProperty("id").GetGuid();
+        using (var escalation = await Send(team + "/roles",
+            new { Name = "Privileged", Permissions = new[] { PlatformAccess.WriteTeam } }, owner.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, escalation.StatusCode);
+        await Read(await Send(accountPath + "/membership", new { Version = version, RoleId = roleId, Assign = true }, owner.AccessToken));
+        var assigned = await Read(await GetAsync(client, accountPath, owner.AccessToken));
+        var issued = await Read(await Send(accountPath + "/password-link",
+            new { Version = assigned.GetProperty("version").GetString() }, owner.AccessToken));
+        var link = new Uri(issued.GetProperty("setupUrl").GetString()!);
+        Assert.Equal("https://localhost/set-password", link.GetLeftPart(UriPartial.Path));
+        var acceptance = new { Token = link.Fragment[1..], Password };
+        using (var accepted = await Send(team + "/accept-password", acceptance))
+            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using (var repeated = await Send(team + "/accept-password", acceptance))
+            Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);
+        var accountSession = await SignInAsync(client, email);
+        using (var dashboard = await GetAsync(client, Dashboard, accountSession.AccessToken))
+            Assert.Equal(HttpStatusCode.NoContent, dashboard.StatusCode);
+        using (var denyTeam = await GetAsync(client, team + "/users", accountSession.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, denyTeam.StatusCode);
+
+        var roleList = await Read(await GetAsync(client, team + "/roles", owner.AccessToken));
+        var roleRow = Assert.Single(roleList.GetProperty("items").EnumerateArray().Where(x => x.GetProperty("id").GetGuid() == roleId));
+        await Read(await Send(team + "/roles/" + roleId, new { Name = "Dashboard operator", Disabled = true,
+            Version = roleRow.GetProperty("version").GetString(), Permissions = new[] { PlatformAccess.ReadOwnProfile } }, owner.AccessToken));
+        using (var revoked = await GetAsync(client, Auth + "/me", accountSession.AccessToken))
+            Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+        using (var revokedRefresh = await PostAsync(client, Auth + "/refresh", accountSession.Cookie))
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedRefresh.StatusCode);
+
+        var self = await Read(await GetAsync(client, Auth + "/me", owner.AccessToken));
+        var ownerPath = team + "/users/" + self.GetProperty("id").GetGuid();
+        var ownerDetails = await Read(await GetAsync(client, ownerPath, owner.AccessToken));
+        using (var protection = await Send(ownerPath, new { Active = false, Version = ownerDetails.GetProperty("version").GetString() }, owner.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, protection.StatusCode);
+        using (var selfGrant = await Send(ownerPath + "/membership", new { Version = ownerDetails.GetProperty("version").GetString(),
+                   RoleId = roleId, Assign = true }, owner.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, selfGrant.StatusCode);
+        await ChangeUserAsync(email, async (manager, user) =>
+            Assert.True((await manager.AddToRoleAsync(user, PlatformAccess.TeamOperator)).Succeeded));
+        var operatorSession = await SignInAsync(client, email);
+        var ownerVersion = ownerDetails.GetProperty("version").GetString();
+        var ownerRoleId = Assert.Single(roleList.GetProperty("items").EnumerateArray(),
+            x => x.GetProperty("name").GetString() == PlatformAccess.Owner).GetProperty("id").GetGuid();
+        var concurrentChanges = await Task.WhenAll(
+            Send(ownerPath, new { Active = false, Version = ownerVersion }, operatorSession.AccessToken),
+            Send(ownerPath + "/membership", new { Version = ownerVersion, RoleId = ownerRoleId, Assign = false }, operatorSession.AccessToken));
+        foreach (var denied in concurrentChanges)
+        {
+            using (denied) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        }
+        using (var stillOwner = await GetAsync(client, Auth + "/me", owner.AccessToken))
+            Assert.Equal(HttpStatusCode.OK, stillOwner.StatusCode);
+        var visible = await Read(await GetAsync(client, "/api/v1/platform/notifications?category=security", owner.AccessToken));
+        Assert.NotEmpty(visible.GetProperty("items").EnumerateArray());
+        using (var marked = await Send("/api/v1/platform/notifications/read", new { Archive = false }, owner.AccessToken))
+            Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        var unread = await Read(await GetAsync(client, "/api/v1/platform/notifications/unread", owner.AccessToken));
+        Assert.Equal(0, unread.GetProperty("count").GetInt32());
+
+        async Task<HttpResponseMessage> Send(string path, object input, string? bearer = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(input) };
+            request.Headers.Add("X-Platform-Request", "1");
+            if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            return await client.SendAsync(request);
+        }
+
+        static async Task<JsonElement> Read(HttpResponseMessage response)
+        {
+            using (response)
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                return await response.Content.ReadFromJsonAsync<JsonElement>();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task MfaPolicyDeniesPasswordLoginAndPreviouslyIssuedAccessAndRefreshTokens()
+    {
+        Assert.True(await BootstrapAsync(OwnerEmail));
+        using var client = CreateClient();
+        var session = await SignInAsync(client, OwnerEmail);
+        _factory.Services.GetRequiredService<IOptions<PlatformJwtOptions>>().Value.MfaRequiredRoles = [PlatformAccess.Owner];
+
+        using var login = await LoginAsync(client, OwnerEmail, Password);
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+        Assert.False(login.Headers.Contains("Set-Cookie"));
+        using var access = await GetAsync(client, Auth + "/me", session.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, access.StatusCode);
+        using var refresh = await PostAsync(client, Auth + "/refresh", session.Cookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+    }
+
+    [Fact]
+    public async Task TotpEnrolmentRevokesSessionsAndRecoveryCanBeConsumedOnlyOnce()
+    {
+        Assert.True(await BootstrapAsync(OwnerEmail));
+        using var client = CreateClient();
+        var previous = await SignInAsync(client, OwnerEmail);
+        using var setup = await Send("/api/v1/platform/mfa/begin", new { Password }, previous.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
+        var key = (await setup.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("setupKey").GetString()!;
+        var bytes = new List<byte>();
+        var bits = 0;
+        var shift = 0;
+        foreach (var character in key)
+        {
+            shift = (shift << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".IndexOf(character);
+            bits += 5;
+            if (bits >= 8) bytes.Add((byte)(shift >> (bits -= 8)));
+        }
+        var counter = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(counter, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+        var mac = System.Security.Cryptography.HMACSHA1.HashData(bytes.ToArray(), counter);
+        var number = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(mac.AsSpan(mac[^1] & 15, 4)) & int.MaxValue;
+        var code = (number % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        using var confirmed = await Send("/api/v1/platform/mfa/confirm", new { Password, Code = code }, previous.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var recovery = (await confirmed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("recoveryCodes")[0].GetString();
+        using (var stale = await GetAsync(client, Auth + "/me", previous.AccessToken))
+            Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+        using (var consumedTotp = await Send(Auth + "/login", new { Email = OwnerEmail, Password, Code = code }))
+            Assert.Equal(HttpStatusCode.Unauthorized, consumedTotp.StatusCode);
+        using (var recovered = await Send(Auth + "/login", new { Email = OwnerEmail, Password, Code = recovery }))
+            Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        using (var duplicate = await Send(Auth + "/login", new { Email = OwnerEmail, Password, Code = recovery }))
+            Assert.Equal(HttpStatusCode.Unauthorized, duplicate.StatusCode);
+
+        async Task<HttpResponseMessage> Send(string route, object value, string? token = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(value) };
+            request.Headers.Add("X-Platform-Request", "1");
+            if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return await client.SendAsync(request);
+        }
+    }
+
+    [PlatformSqlFact]
+    public async Task TeamMigrationsPreservePreexistingOwnerRoleAndSessionWithoutNewGrants()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformIdentityDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261202125422_HardenPlatformSessionRotation");
+        var user = Guid.NewGuid();
+        var role = Guid.NewGuid();
+        var session = Guid.NewGuid();
+        const string stamp = "existing-security-stamp";
+        var permissions = PlatformAccess.Permissions([PlatformAccess.Owner]);
+        var access = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Join('|', [stamp, PlatformAccess.Owner, .. permissions]))));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO platform.AspNetUsers
+                (Id, IsActive, Email, UserName, EmailConfirmed, SecurityStamp, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount)
+            VALUES ({user}, 1, {"migration-owner@test.local"}, {"migration-owner@test.local"}, 0, {stamp}, 0, 0, 1, 0);
+            INSERT INTO platform.AspNetRoles (Id, Name, NormalizedName) VALUES ({role}, {"PlatformOwner"}, {"PLATFORMOWNER"});
+            INSERT INTO platform.AspNetUserRoles (UserId, RoleId) VALUES ({user}, {role});
+            INSERT INTO platform.Bootstrap (Id) VALUES (1);
+            INSERT INTO platform.Sessions (Id, UserId, RefreshHash, AccessVersion, ExpiresAtUtc)
+            VALUES ({session}, {user}, {new string('A', 64)}, {access}, {DateTime.UtcNow.AddHours(1)});
+            """);
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        var profile = await scope.ServiceProvider.GetRequiredService<PlatformSessions>().AuthenticateAsync(user, session, CancellationToken.None);
+        Assert.NotNull(profile);
+        Assert.Equal(permissions, profile.Permissions);
+        Assert.DoesNotContain(PlatformAccess.ReadTeam, profile.Permissions);
+        Assert.Single(await db.Bootstrap.ToListAsync());
     }
 
     private async Task CreateUserAsync(string email, string role)

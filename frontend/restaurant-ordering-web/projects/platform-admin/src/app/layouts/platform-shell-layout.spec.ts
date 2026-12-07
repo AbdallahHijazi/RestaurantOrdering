@@ -12,7 +12,7 @@ class RouteContent {}
 describe('Platform Admin application shell', () => {
   const owner: PlatformUser = {
     id: 'test-id', email: 'owner@example.test', roles: ['PlatformOwner'],
-    permissions: ['platform.dashboard.view', 'platform.profile.read'],
+    permissions: ['platform.dashboard.view', 'platform.profile.read', 'platform.notifications.read'],
   };
   const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth')!;
   const originalTheme = document.documentElement.dataset['theme'];
@@ -57,11 +57,12 @@ describe('Platform Admin application shell', () => {
     document.documentElement.dir = originalDirection;
   });
 
-  it('groups the 14 destinations and only links to the implemented allowed route', () => {
+  it('links the dashboard and notifications and keeps unavailable destinations disabled', () => {
     const sidebar = root.querySelector('.shell-sidebar')!;
     expect(sidebar.querySelectorAll('.shell-navigation__group')).toHaveLength(5);
     expect(sidebar.querySelectorAll('.shell-destination')).toHaveLength(14);
-    expect(sidebar.querySelectorAll('[aria-disabled=true]')).toHaveLength(13);
+    expect(sidebar.querySelectorAll('[aria-disabled=true]')).toHaveLength(12);
+    expect(sidebar.querySelector('a[href="/admin/notifications"]')).not.toBeNull();
     expect(sidebar.querySelector('a[aria-current=page]')?.getAttribute('href')).toBe('/admin/dashboard');
     expect(sidebar.querySelector('[aria-disabled=true][href]')).toBeNull();
     expect(root.querySelector('.shell-breadcrumb [aria-current=page]')?.textContent).toBe('Dashboard');

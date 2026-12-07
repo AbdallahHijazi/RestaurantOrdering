@@ -277,7 +277,7 @@ if (args is ["--set-deployment-ai-baseline"])
     return;
 }
 
-if (args.FirstOrDefault() is "--grant-platform-ai-role" or "--grant-platform-finance-role")
+if (args.FirstOrDefault() is "--grant-platform-ai-role" or "--grant-platform-finance-role" or "--grant-platform-team-role")
 {
     if (args is not [_, var targetId, var role])
     {
@@ -287,9 +287,12 @@ if (args.FirstOrDefault() is "--grant-platform-ai-role" or "--grant-platform-fin
     }
 
     await using var scope = app.Services.CreateAsyncScope();
-    var granted = args[0] == "--grant-platform-finance-role"
-        ? await PlatformAiRoleProvisioning.GrantFinanceAsync(scope.ServiceProvider, targetId, role)
-        : await PlatformAiRoleProvisioning.GrantAsync(scope.ServiceProvider, targetId, role);
+    var granted = args[0] switch
+    {
+        "--grant-platform-finance-role" => await PlatformAiRoleProvisioning.GrantFinanceAsync(scope.ServiceProvider, targetId, role),
+        "--grant-platform-team-role" => await PlatformAiRoleProvisioning.GrantTeamAsync(scope.ServiceProvider, targetId, role),
+        _ => await PlatformAiRoleProvisioning.GrantAsync(scope.ServiceProvider, targetId, role)
+    };
     Environment.ExitCode = granted ? 0 : 1;
     return;
 }

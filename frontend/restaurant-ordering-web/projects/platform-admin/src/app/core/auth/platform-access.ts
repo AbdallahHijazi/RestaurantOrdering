@@ -36,10 +36,10 @@ export class PlatformAuthentication {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.expiryTimer));
   }
 
-  async login(email: string, password: string): Promise<void> {
+  async login(email: string, password: string, code?: string): Promise<void> {
     await this.withSessionLock(async () => {
       const session = await firstValueFrom(
-        this.http.post<PlatformSession>(platformAuthUrl + '/login', { email, password }, { headers: platformHeaders }),
+        this.http.post<PlatformSession>(platformAuthUrl + '/login', { email, password, ...(code ? { code } : {}) }, { headers: platformHeaders }),
       );
       this.signedOut = false;
       this.accept(session);

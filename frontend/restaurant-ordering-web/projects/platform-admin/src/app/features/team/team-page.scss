@@ -1,0 +1,7 @@
+:host { display: grid; gap: 1rem; min-inline-size: 0; }
+.panel { padding: 1rem; overflow-wrap: anywhere; }
+form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: .75rem; }
+label { display: block; }
+input, select { max-inline-size: 100%; }
+button { margin-inline-end: .25rem; }
+.permissions { flex-basis: 100%; min-inline-size: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }

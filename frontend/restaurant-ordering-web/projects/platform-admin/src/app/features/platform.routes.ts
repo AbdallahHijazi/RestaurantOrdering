@@ -12,6 +12,21 @@ const commercialRoutes: Routes = commercialKinds.flatMap(kind =>
 );
 
 export const platformRoutes: Routes = [
+  {
+    path: 'notifications',
+    canMatch: [platformPermissionGuard('platform.notifications.read')],
+    loadComponent: () => import('./team/notification-page').then(module => module.NotificationPage),
+  },
+  {
+    path: 'team-roles',
+    canMatch: [platformPermissionGuard('platform.team.read')],
+    loadComponent: () => import('./team/team-page').then(module => module.TeamPage),
+  },
+  {
+    path: 'account-security',
+    canMatch: [platformPermissionGuard('platform.profile.read')],
+    loadComponent: () => import('./team/account-security-page').then(module => module.AccountSecurityPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'profile' },
   {
     path: 'dashboard',

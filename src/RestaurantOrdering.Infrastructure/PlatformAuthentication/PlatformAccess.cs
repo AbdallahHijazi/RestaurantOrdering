@@ -3,6 +3,15 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication;
 public static class PlatformAccess
 {
     public const string Scheme = "PlatformBearer";
+    public const string TeamReader = "PlatformTeamReader";
+    public const string TeamOperator = "PlatformTeamOperator";
+    public const string NotificationReader = "PlatformNotificationReader";
+    public const string ReadNotifications = "platform.notifications.read";
+    public const string ReadTeam = "platform.team.read";
+    public const string WriteTeam = "platform.team.write";
+    public const string ReadRoles = "platform.roles.read";
+    public const string WriteRoles = "platform.roles.write";
+    public const string ReadAccountAudit = "platform.team.audit.read";
     public const string Owner = "PlatformOwner";
     public const string Administrator = "PlatformAdministrator";
     public const string Support = "PlatformSupport";
@@ -51,10 +60,18 @@ public static class PlatformAccess
             [FinanceIssuer] = [ReadOwnProfile, FinanceRead, FinanceIssue],
             [FinanceCorrector] = [ReadOwnProfile, FinanceRead, FinanceCorrect],
             [FinanceRefundOperator] = [ReadOwnProfile, FinanceRead, FinanceRefund],
-            [FinanceExporter] = [ReadOwnProfile, FinanceRead, FinanceExport]
+            [FinanceExporter] = [ReadOwnProfile, FinanceRead, FinanceExport],
+            [TeamReader] = [ReadOwnProfile, ReadTeam, ReadRoles],
+            [TeamOperator] = [ReadOwnProfile, ReadTeam, WriteTeam, ReadRoles, WriteRoles, ReadAccountAudit],
+            [NotificationReader] = [ReadOwnProfile, ReadNotifications]
         };
 
     public static IEnumerable<string> Roles => Grants.Keys;
+    public static bool IsReservedRole(string role) => Grants.Keys.Contains(role, StringComparer.OrdinalIgnoreCase);
+    public static bool IsDelegable(string permission) =>
+        DefinedPermissions.Contains(permission, StringComparer.Ordinal) &&
+        !(permission.StartsWith("platform.team.", StringComparison.Ordinal) ||
+          permission.StartsWith("platform.roles.", StringComparison.Ordinal));
     public static bool IsFinanceRole(string role) => role is FinanceReader or FinanceClerk or FinanceIssuer
         or FinanceCorrector or FinanceRefundOperator or FinanceExporter;
     public static IEnumerable<string> DefinedPermissions => Grants.Values.SelectMany(permissions => permissions).Distinct(StringComparer.Ordinal);
@@ -69,6 +86,7 @@ public static class PlatformAccess
 
 public sealed class PlatformJwtOptions
 {
+    public string[] MfaRequiredRoles { get; set; } = [];
     public bool Enabled { get; set; }
     public string? PublicOrigin { get; set; }
     public string[] AllowedOrigins { get; set; } = [];

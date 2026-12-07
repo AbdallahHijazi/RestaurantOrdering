@@ -41,6 +41,10 @@
       }
     </div>
 
+    <div platformField>
+      <label for="platform-mfa-code">{{ mfaLabel }}</label>
+      <input id="platform-mfa-code" formControlName="code" autocomplete="one-time-code" maxlength="32" dir="ltr" [readonly]="pending()" />
+    </div>
     <button platformButton="primary" type="submit" class="login__submit"
       [attr.aria-disabled]="pending() ? 'true' : null">
       @if (pending()) { <span class="platform-spinner" aria-hidden="true"></span> }

@@ -41,6 +41,27 @@ public sealed partial class AiBudgetEnforcementTests
     private const decimal NormalCost = .00003m;
     private static readonly CancellationToken Ct = CancellationToken.None;
 
+    [BudgetSqlFact]
+    public async Task BudgetBlockAppearsOnlyToAuthorizedNotificationRecipients()
+    {
+        await using var fixture = await BudgetFixture.CreateAsync(enablePlatform: true);
+        await BootstrapPlatformAsync(fixture);
+        var job = await fixture.CreateJobAsync();
+        Assert.Equal("BudgetDeferred", (await fixture.ProcessAsync(job)).Outcome);
+        Assert.Equal(0, fixture.HttpCalls);
+
+        var (authorized, _) = await SignInPlatformAiAsync(fixture, PlatformAccess.NotificationReader, PlatformAccess.AiObserver);
+        using var aiInbox = authorized;
+        var alerts = await aiInbox.GetFromJsonAsync<JsonElement>("/api/v1/platform/notifications?category=ai", Ct);
+        Assert.Contains(alerts.GetProperty("items").EnumerateArray(),
+            row => row.GetProperty("notice").GetProperty("event").GetString() == "ai.Blocked");
+
+        var (restricted, _) = await SignInPlatformAiAsync(fixture, PlatformAccess.NotificationReader);
+        using var restrictedInbox = restricted;
+        var withheld = await restrictedInbox.GetFromJsonAsync<JsonElement>("/api/v1/platform/notifications?category=ai", Ct);
+        Assert.Empty(withheld.GetProperty("items").EnumerateArray());
+    }
+
     [BudgetSqlTheory]
     [InlineData(true)]
     [InlineData(false)]

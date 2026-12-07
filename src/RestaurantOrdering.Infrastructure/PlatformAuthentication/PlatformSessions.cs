@@ -26,13 +26,15 @@ public sealed class PlatformSessions(
     IDateTimeService clock,
     IOptions<PlatformJwtOptions> options,
     IOptions<IdentityOptions> identityOptions,
-    ILogger<PlatformSessions> logger)
+    ILogger<PlatformSessions> logger,
+    PlatformTeam team,
+    PlatformMfa mfa)
 {
     private static readonly PlatformUser DummyUser = new();
     private static readonly string DummyHash = new PasswordHasher<PlatformUser>()
         .HashPassword(DummyUser, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
 
-    public async Task<PlatformSessionResult?> LoginAsync(string email, string password, CancellationToken ct)
+    public async Task<PlatformSessionResult?> LoginAsync(string email, string password, CancellationToken ct, string? code = null)
     {
         using var audit = BeginAuditScope();
         var user = await users.FindByNameAsync(email.Trim());
@@ -51,7 +53,20 @@ public sealed class PlatformSessions(
         }
 
         var profile = await GetProfileAsync(user);
-        if (profile is null || !await CompleteLoginAsync(user, ct))
+        if (profile is not null && ((mfa.Required(profile) && !user.TwoFactorEnabled) ||
+            (user.TwoFactorEnabled && !await mfa.Verify(user.Id, code, ct))))
+        {
+            await RecordFailedLoginAsync(user, ct);
+            logger.LogWarning("Platform login failed.");
+            return null;
+        }
+        if (profile is null)
+        {
+            logger.LogWarning("Platform login failed.");
+            return null;
+        }
+        await using var login = await db.Database.BeginTransactionAsync(ct);
+        if (!await CompleteLoginAsync(user, ct))
         {
             logger.LogWarning("Platform login failed.");
             return null;
@@ -68,6 +83,7 @@ public sealed class PlatformSessions(
         };
         db.Sessions.Add(session);
         await db.SaveChangesAsync(ct);
+        await login.CommitAsync(ct);
         logger.LogInformation("Platform login succeeded for {PlatformUserId}.", user.Id);
         return Issue(session, profile, refresh);
     }
@@ -80,6 +96,7 @@ public sealed class PlatformSessions(
         var threshold = settings.MaxFailedAccessAttempts;
         var lockoutEnd = now.Add(settings.DefaultLockoutTimeSpan);
         var nextConcurrencyStamp = Guid.NewGuid().ToString("N");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var affected = await EligibleLogin(user).Where(row => row.LockoutEnabled)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(row => row.LockoutEnd,
@@ -89,6 +106,9 @@ public sealed class PlatformSessions(
                 .SetProperty(row => row.ConcurrencyStamp, nextConcurrencyStamp), ct);
         if (affected == 0)
             logger.LogInformation("Platform failed-attempt update skipped for {PlatformUserId} because the account is ineligible.", user.Id);
+        else if (await db.Users.AnyAsync(row => row.Id == user.Id && row.LockoutEnd == lockoutEnd, ct))
+            await AuditSecurityAsync(user.Id, "account.locked", ct);
+        await transaction.CommitAsync(ct);
     }
 
     private async Task<bool> CompleteLoginAsync(PlatformUser user, CancellationToken ct)
@@ -96,6 +116,7 @@ public sealed class PlatformSessions(
         var nextConcurrencyStamp = Guid.NewGuid().ToString("N");
         var updated = await EligibleLogin(user)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.AccessFailedCount, 0)
+                .SetProperty(row => row.LastLoginUtc, clock.UtcNow)
                 .SetProperty(row => row.ConcurrencyStamp, nextConcurrencyStamp), ct);
         return updated == 1;
     }
@@ -118,7 +139,12 @@ public sealed class PlatformSessions(
             {
                 logger.LogWarning("Platform refresh replay detected for family {FamilyId}. Correlation {PlatformCorrelationId}.",
                     consumed.SessionId, CorrelationId());
-                await RevokeAsync(db.Sessions.Where(row => row.Id == consumed.SessionId), "refresh replay", ct);
+                await using var replay = await db.Database.BeginTransactionAsync(ct);
+                var matching = db.Sessions.Where(row => row.Id == consumed.SessionId);
+                var subject = await matching.Select(row => row.UserId).SingleOrDefaultAsync(ct);
+                if (subject != Guid.Empty && await RevokeAsync(matching, "refresh replay", ct) > 0)
+                    await AuditSecurityAsync(subject, "session.refresh-replay-revoked", ct);
+                await replay.CommitAsync(ct);
             }
             else
             {
@@ -183,7 +209,8 @@ public sealed class PlatformSessions(
         using var audit = BeginAuditScope();
         var user = await users.FindByIdAsync(session.UserId.ToString());
         var profile = user is { IsActive: true } ? await GetProfileAsync(user) : null;
-        if (profile is not null && user is not null && AccessVersion(user, profile) == session.AccessVersion)
+        if (profile is not null && user is not null && (!mfa.Required(profile) || user.TwoFactorEnabled) &&
+            AccessVersion(user, profile) == session.AccessVersion)
             return profile;
 
         await RevokeAsync(db.Sessions.Where(row => row.Id == session.Id), "security state changed", ct);
@@ -214,7 +241,7 @@ public sealed class PlatformSessions(
 
     private static string CorrelationId() => Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
 
-    private async Task RevokeAsync(IQueryable<PlatformSession> sessions, string reason, CancellationToken ct)
+    private async Task<int> RevokeAsync(IQueryable<PlatformSession> sessions, string reason, CancellationToken ct)
     {
         var now = clock.UtcNow;
         var changed = await sessions.Where(row => row.RevokedAtUtc == null)
@@ -222,14 +249,17 @@ public sealed class PlatformSessions(
         if (changed > 0)
             logger.LogInformation("Revoked {SessionCount} platform session families. Reason {Reason}. Correlation {PlatformCorrelationId}.",
                 changed, reason, CorrelationId());
+        return changed;
     }
 
-    private async Task<PlatformProfile?> GetProfileAsync(PlatformUser user)
+    private async Task AuditSecurityAsync(Guid subject, string action, CancellationToken ct)
     {
-        var roles = (await users.GetRolesAsync(user)).Order(StringComparer.Ordinal).ToArray();
-        var permissions = PlatformAccess.Permissions(roles);
-        return permissions.Length == 0 ? null : new PlatformProfile(user.Id, user.Email ?? "", roles, permissions);
+        db.Add(new PlatformTeamAudit { SubjectId = subject, Action = action, OccurredUtc = clock.UtcNow,
+            CorrelationId = CorrelationId(), Changes = """{"Authentication":"PlatformBearer","Result":"success"}""" });
+        await db.SaveChangesAsync(ct);
     }
+
+    private Task<PlatformProfile?> GetProfileAsync(PlatformUser user) => team.Profile(user);
 
     private PlatformSessionResult Issue(PlatformSession session, PlatformProfile profile, string refresh)
     {

@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,15 @@ public static class PlatformAuthenticationExtensions
             .AddEntityFrameworkStores<PlatformIdentityDbContext>();
         // Register the original restaurant RoleManager and store independently of the platform store.
         services.AddScoped<PlatformSessions>();
+        services.AddScoped<PlatformTeam>();
+        services.AddScoped<PlatformMfa>();
+        services.AddSingleton<IPlatformMfaSecretProtection, PlatformMfaSecretProtection>();
+        services.AddSingleton<IPlatformInvitationProtection, PlatformInvitationProtection>();
+        services.AddScoped<PlatformNotifications>();
+        services.AddScoped<PlatformNotificationDelivery>();
+        services.AddOptions<PlatformNotificationOptions>().BindConfiguration("PlatformNotifications");
+        services.AddHostedService<PlatformNotificationWorker>();
+        services.AddDataProtection();
         services.AddScoped<PlatformOwnerBootstrapper>();
 
         services.AddOptions<PlatformJwtOptions>().BindConfiguration("PlatformJwt")
@@ -170,4 +180,18 @@ public static class PlatformAuthenticationExtensions
         JwtSigningKeyHelper.TryGetSigningKeyBytes(options.SigningKey, out var platformKey) &&
         JwtSigningKeyHelper.TryGetSigningKeyBytes(configuration["Jwt:SigningKey"], out var restaurantKey) &&
         !CryptographicOperations.FixedTimeEquals(platformKey, restaurantKey);
+}
+
+internal sealed class PlatformMfaSecretProtection(IDataProtectionProvider provider) : IPlatformMfaSecretProtection
+{
+    public byte[] Protect(Guid user, byte[] key) => Protector(user).Protect(key);
+    public byte[] Unprotect(Guid user, byte[] key) => Protector(user).Unprotect(key);
+    private IDataProtector Protector(Guid user) => provider.CreateProtector("RestaurantOrdering.Platform.Totp.v1", user.ToString("N"));
+}
+
+internal sealed class PlatformInvitationProtection(IDataProtectionProvider provider) : IPlatformInvitationProtection
+{
+    public byte[] Protect(Guid user, byte[] key) => Protector(user).Protect(key);
+    public byte[] Unprotect(Guid user, byte[] key) => Protector(user).Unprotect(key);
+    private IDataProtector Protector(Guid user) => provider.CreateProtector("RestaurantOrdering.Platform.PasswordInvitation.v1", user.ToString("N"));
 }

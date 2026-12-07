@@ -39,6 +39,7 @@
         </select>
 
         @if (user(); as currentUser) {
+          @if (canNotifications()) { <platform-notification-bell /> }
           <platform-dropdown #account class="shell-account" [label]="accountInitials()" [accessibleLabel]="text.account">
             <div class="shell-account__identity">
               <bdi>{{ currentUser.email }}</bdi>
@@ -49,6 +50,9 @@
             @if (canProfile()) {
               <a platformButton="secondary" routerLink="profile" routerLinkActive="is-current"
                 ariaCurrentWhenActive="page" (click)="account.close()">{{ text.profile }}</a>
+              <a platformButton="secondary" routerLink="account-security" (click)="account.close()">
+                {{ language() === 'ar' ? 'أمان الحساب' : 'Account security' }}
+              </a>
             }
             <button platformButton="secondary" type="button" [disabled]="pending()" (click)="logout()">
               {{ pending() ? text.pending : text.logout }}

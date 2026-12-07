@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Domain.Entities;
 using RestaurantOrdering.Infrastructure.PlatformAuthentication;
@@ -16,7 +19,8 @@ public sealed partial class AiBudgetEnforcementTests
     {
         await using var fixture = await BudgetFixture.CreateAsync(enablePlatform: true, enableCommercial: true);
         await BootstrapPlatformAsync(fixture);
-        var (admin, actor) = await SignInPlatformAiAsync(fixture, PlatformAccess.Owner, PlatformAccess.FinanceClerk);
+        var (admin, actor) = await SignInPlatformAiAsync(fixture, PlatformAccess.Owner, PlatformAccess.FinanceClerk,
+            PlatformAccess.NotificationReader);
         var (limited, _) = await SignInPlatformAiAsync(fixture, PlatformAccess.Administrator);
         using var platform = admin;
         using var platformAdministrator = limited;
@@ -108,7 +112,38 @@ public sealed partial class AiBudgetEnforcementTests
         Assert.All(history.GetProperty("history").EnumerateArray(), entry =>
             Assert.Equal(actor, entry.GetProperty("actorId").GetGuid()));
 
+        foreach (var (notificationCategory, expected) in new[]
+        {
+            ("commercial", new[] { "customer.created", "restaurant.created", "subscription.created", "subscription.suspend", "subscription.renew" }),
+            ("finance", new[] { "invoice.issued", "payment.recorded" })
+        })
+        {
+            var inbox = await platform.GetFromJsonAsync<JsonElement>($"/api/v1/platform/notifications?category={notificationCategory}");
+            var events = inbox.GetProperty("items").EnumerateArray()
+                .Select(entry => entry.GetProperty("notice").GetProperty("event").GetString()).ToArray();
+            Assert.All(expected, action => Assert.Contains(action, events));
+        }
+
         var beforeExpiry = fixture.Clock.UtcNow;
+        var options = fixture.Factory.Services.GetRequiredService<IOptions<PlatformNotificationOptions>>().Value;
+        options.SubscriptionReminderDays = 3;
+        options.InvoiceReminderDays = 3;
+        foreach (var day in new[] { 28, 31, 58, 60, 60 })
+        {
+            fixture.Clock.UtcNow = today.AddDays(day).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            await using var scope = fixture.Factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<PlatformNotificationDelivery>().RunAsync(Ct);
+        }
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<PlatformIdentityDbContext>();
+            var reminders = await identity.Set<PlatformScheduledNotice>().AsNoTracking().ToListAsync(Ct);
+            Assert.Single(reminders, row => row.EntityId == subscriptionId && row.Event == "subscription.expiring");
+            Assert.Single(reminders, row => row.EntityId == subscriptionId && row.Event == "subscription.expired");
+            Assert.Contains(reminders, row => row.Event == "invoice.due-soon");
+            Assert.Contains(reminders, row => row.Event == "invoice.overdue");
+            Assert.All(reminders.GroupBy(row => (row.EntityId, row.Event)), rows => Assert.Single(rows));
+        }
         fixture.Clock.UtcNow = today.AddDays(60).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         Assert.Equal(HttpStatusCode.Forbidden, (await guest.PostAsJsonAsync(orderPath, order)).StatusCode);
         fixture.Clock.UtcNow = beforeExpiry;

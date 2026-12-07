@@ -18,7 +18,7 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("platform")
-                .HasAnnotation("ProductVersion", "9.0.16")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -156,6 +156,171 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                     b.ToTable("ConsumedRefreshTokens", "platform");
                 });
 
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformMailDelivery", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AcceptedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("FailedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("Lease")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("NextAttemptUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "EventId");
+
+                    b.ToTable("NotificationMailDelivery", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformMfaCredential", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("LastStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("PendingUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Secret")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("MfaCredentials", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformNotificationPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ai")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Commercial")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Email")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("EmailOptedInUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Finance")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationPreferences", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformNotificationState", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ArchivedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ReadUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "EventId");
+
+                    b.ToTable("NotificationStates", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformPasswordInvitation", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("ByEmail")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("EnableOnAcceptance")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("EncryptedMailToken")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)");
+
+                    b.Property<int>("MailAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NextMailUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SmtpAcceptedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("NextMailUtc");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("PasswordInvitations", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformRecoveryCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("UserId", "Hash");
+
+                    b.ToTable("MfaRecoveryCodes", "platform");
+                });
+
             modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -166,6 +331,12 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsCustom")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -173,6 +344,11 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                     b.Property<string>("NormalizedName")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("PermissionSet")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.HasKey("Id");
 
@@ -182,6 +358,34 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                         .HasFilter("[NormalizedName] IS NOT NULL");
 
                     b.ToTable("AspNetRoles", "platform");
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformScheduledNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredUtc");
+
+                    b.ToTable("ScheduledNotices", "platform");
                 });
 
             modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformSession", b =>
@@ -221,6 +425,43 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                     b.ToTable("Sessions", "platform");
                 });
 
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformTeamAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectId", "OccurredUtc");
+
+                    b.ToTable("TeamAudit", "platform");
+                });
+
             modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -234,6 +475,10 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -243,6 +488,9 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastLoginUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -346,6 +594,60 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                     b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformMailDelivery", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformMfaCredential", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithOne()
+                        .HasForeignKey("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformMfaCredential", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformNotificationPreference", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithOne()
+                        .HasForeignKey("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformNotificationPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformNotificationState", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformPasswordInvitation", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithOne()
+                        .HasForeignKey("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformPasswordInvitation", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformRecoveryCode", b =>
+                {
+                    b.HasOne("RestaurantOrdering.Infrastructure.PlatformAuthentication.PlatformUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

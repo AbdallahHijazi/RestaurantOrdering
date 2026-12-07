@@ -8,6 +8,7 @@ import { platformAccessCheck } from './platform-access-check';
 export const platformInterceptor: HttpInterceptorFn = (request, next) => {
   const relativePath = request.url.split('?')[0];
   if (!relativePath.startsWith('/api/v1/platform/') ||
+      relativePath === '/api/v1/platform/team/accept-password' ||
       [platformAuthUrl + '/login', platformAuthUrl + '/refresh', platformAuthUrl + '/logout'].includes(relativePath)) {
     return next(request);
   }

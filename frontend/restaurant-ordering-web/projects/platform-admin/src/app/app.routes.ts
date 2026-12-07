@@ -5,6 +5,11 @@ const loadStatusPage = () => import('./shared/status-page').then((module) => mod
 
 export const routes: Routes = [
   {
+    path: 'set-password',
+    data: { accepting: true },
+    loadComponent: () => import('./features/team/account-security-page').then(module => module.AccountSecurityPage),
+  },
+  {
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./features/foundation/foundation-page').then((module) => module.FoundationPage),

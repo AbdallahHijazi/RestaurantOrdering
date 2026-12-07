@@ -6,13 +6,14 @@ import { filter, map } from 'rxjs';
 import { PlatformAuthentication } from '../core/auth/platform-access';
 import { PlatformLocale } from '../core/localization/platform-locale';
 import { platformFeatures } from '../features/platform-features';
+import { NotificationBell } from '../features/team/notification-page';
 import { PlatformButton, PlatformDropdown, PlatformNotice } from '../shared/design/platform-ui';
 import { PlatformTheme } from '../shared/platform-theme';
 import { shellCopy, shellGroups, shellIcons } from './platform-shell-navigation';
 
 @Component({
   selector: 'platform-shell-layout',
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, PlatformButton, PlatformDropdown, PlatformNotice],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, PlatformButton, PlatformDropdown, PlatformNotice, NotificationBell],
   encapsulation: ViewEncapsulation.None,
   templateUrl: './platform-shell-layout.html',
   styleUrl: './platform-shell-layout.scss',
@@ -45,7 +46,10 @@ export class PlatformShellLayout {
   protected readonly mobile = computed(() => this.width() < 768);
   protected readonly collapsed = computed(() => this.collapsedChoice() ?? this.width() < 1024);
   protected readonly canAiOperations = computed(() => this.user()?.permissions.includes('platform.ai.read') ?? false);
+  protected readonly canNotifications = computed(() => this.user()?.permissions.includes('platform.notifications.read') ?? false);
   protected canUseCommercial(path: string): boolean {
+    if (path === 'team-roles') return this.user()?.permissions.includes('platform.team.read') ?? false;
+    if (path === 'notifications') return this.canNotifications();
     if (path === 'payments' || path === 'invoices') {
       return this.user()?.permissions.includes('platform.finance.read') ?? false;
     }

@@ -55,9 +55,13 @@ export class LoginPage {
   protected readonly form = new FormGroup({
     email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    code: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(32)] }),
   });
 
   protected get text() { return copy[this.locale.language()]; }
+  protected get mfaLabel() {
+    return this.locale.language() === 'ar' ? 'رمز المصادقة أو الاستعادة، إن كانت مفعّلة' : 'Authenticator or recovery code, if enabled';
+  }
 
   protected async login(): Promise<void> {
     if (this.pending()) return;
@@ -72,7 +76,9 @@ export class LoginPage {
 
     this.pending.set(true);
     try {
-      await this.auth.login(email.value, password.value);
+      const code = this.form.controls.code.value.trim();
+      if (code) await this.auth.login(email.value, password.value, code);
+      else await this.auth.login(email.value, password.value);
       const target = this.auth.user()?.permissions.includes('platform.dashboard.view') ? 'dashboard' : 'profile';
       await this.router.navigate(['/admin', target]);
     } catch (error) {
@@ -80,6 +86,7 @@ export class LoginPage {
       afterNextRender(() => this.feedback()?.nativeElement.focus(), { injector: this.injector });
     } finally {
       password.reset();
+      this.form.controls.code.reset();
       this.passwordVisible.set(false);
       this.pending.set(false);
     }

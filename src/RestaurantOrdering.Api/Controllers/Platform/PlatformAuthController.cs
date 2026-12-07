@@ -28,7 +28,7 @@ public sealed class PlatformAuthController(PlatformSessions sessions, IOptions<P
         if (!options.Value.Enabled) return NotFound();
         if (!IsPlatformRequest()) return BadRequest();
 
-        var result = await sessions.LoginAsync(request.Email, request.Password, ct);
+        var result = await sessions.LoginAsync(request.Email, request.Password, ct, request.Code);
         if (result is null) return Unauthorized();
 
         // Replace the previous browser session only after authenticating the new login.
@@ -99,4 +99,5 @@ public sealed class PlatformAuthController(PlatformSessions sessions, IOptions<P
     };
 }
 
-public sealed record PlatformLoginRequest([Required, MaxLength(256)] string Email, [Required, MaxLength(256)] string Password);
+public sealed record PlatformLoginRequest([Required, MaxLength(256)] string Email, [Required, MaxLength(256)] string Password,
+    [MaxLength(32)] string? Code = null);

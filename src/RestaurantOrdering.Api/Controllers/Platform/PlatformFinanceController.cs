@@ -15,6 +15,7 @@ namespace RestaurantOrdering.Api.Controllers.Platform;
 [Route("api/v1/platform/finance")]
 [Authorize(AuthenticationSchemes = PlatformAccess.Scheme, Policy = PlatformAccess.FinanceRead)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[TypeFilter(typeof(PlatformFinancialFailureNotice))]
 public sealed class PlatformFinanceController(CommercialService commerce, IConfiguration config,
     IOptions<PlatformJwtOptions> options) : ControllerBase
 {
