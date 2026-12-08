@@ -6,6 +6,19 @@ public static class PlatformAccess
     public const string TeamReader = "PlatformTeamReader";
     public const string TeamOperator = "PlatformTeamOperator";
     public const string NotificationReader = "PlatformNotificationReader";
+    public const string SupportAgent = "PlatformSupportAgent";
+    public const string SupportManager = "PlatformSupportManager";
+    public const string DomainOperator = "PlatformDomainOperator";
+    public const string DomainPublisher = "PlatformDomainPublisher";
+    public const string ReadSupport = "platform.support.read";
+    public const string WriteSupport = "platform.support.write";
+    public const string AssignSupport = "platform.support.assign";
+    public const string ConfigureSupport = "platform.support.configure";
+    public const string ReadDomains = "platform.domains.read";
+    public const string WriteDomains = "platform.domains.write";
+    public const string VerifyDomains = "platform.domains.verify";
+    public const string PublishDomains = "platform.domains.publish";
+    public const string ConfigureDomains = "platform.domains.configure";
     public const string ReadNotifications = "platform.notifications.read";
     public const string ReadTeam = "platform.team.read";
     public const string WriteTeam = "platform.team.write";
@@ -63,7 +76,11 @@ public static class PlatformAccess
             [FinanceExporter] = [ReadOwnProfile, FinanceRead, FinanceExport],
             [TeamReader] = [ReadOwnProfile, ReadTeam, ReadRoles],
             [TeamOperator] = [ReadOwnProfile, ReadTeam, WriteTeam, ReadRoles, WriteRoles, ReadAccountAudit],
-            [NotificationReader] = [ReadOwnProfile, ReadNotifications]
+            [NotificationReader] = [ReadOwnProfile, ReadNotifications],
+            [SupportAgent] = [ReadOwnProfile, ReadSupport, WriteSupport],
+            [SupportManager] = [ReadOwnProfile, ReadSupport, WriteSupport, AssignSupport, ConfigureSupport],
+            [DomainOperator] = [ReadOwnProfile, ReadDomains, WriteDomains, VerifyDomains],
+            [DomainPublisher] = [ReadOwnProfile, ReadDomains, PublishDomains, ConfigureDomains]
         };
 
     public static IEnumerable<string> Roles => Grants.Keys;

@@ -49,6 +49,7 @@ export class PlatformShellLayout {
   protected readonly canNotifications = computed(() => this.user()?.permissions.includes('platform.notifications.read') ?? false);
   protected canUseCommercial(path: string): boolean {
     if (path === 'team-roles') return this.user()?.permissions.includes('platform.team.read') ?? false;
+    if (path === 'support' || path === 'domains') return this.user()?.permissions.includes('platform.' + path + '.read') ?? false;
     if (path === 'notifications') return this.canNotifications();
     if (path === 'payments' || path === 'invoices') {
       return this.user()?.permissions.includes('platform.finance.read') ?? false;

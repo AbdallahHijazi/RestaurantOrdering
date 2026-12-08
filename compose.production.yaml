@@ -13,6 +13,7 @@ x-backend-environment: &backend-environment
   Deployment__ProxyAddress: ${GATEWAY_ADDRESS:-172.29.37.10}
   Deployment__RestaurantAdminOrigin: ${RESTAURANT_ADMIN_ORIGIN:-https://${RESTAURANT_ADMIN_HOST:?set RESTAURANT_ADMIN_HOST}}
   Deployment__RestaurantOrigin: ${RESTAURANT_ORIGIN:-https://${RESTAURANT_HOST:?set RESTAURANT_HOST}}
+  Deployment__ApiHost: ${API_HOST:?set API_HOST}
   PlatformJwt__PublicOrigin: ${PLATFORM_ORIGIN:-https://${PLATFORM_HOST:?set PLATFORM_HOST}}
   PlatformJwt__Enabled: "true"
   Commercial__Enabled: ${COMMERCIAL_ENABLED:-true}
@@ -21,7 +22,7 @@ x-backend-environment: &backend-environment
   TranslationProvider__Provider: ${TRANSLATION_PROVIDER:-NoOp}
   TranslationProvider__Budgets__Mode: Enforced
   TranslationProvider__Budgets__Currency: ${ACCOUNTING_CURRENCY:-USD}
-  AllowedHosts: ${RESTAURANT_HOST};${RESTAURANT_ADMIN_HOST};${PLATFORM_HOST};${API_HOST}
+  AllowedHosts: ${RESTAURANT_HOST};${RESTAURANT_ADMIN_HOST};${PLATFORM_HOST};${API_HOST}${ADDITIONAL_MENU_HOSTS:-}
 
 services:
   sql:
@@ -146,6 +147,7 @@ services:
       - ./deploy/tls.conf:/etc/nginx/security/tls.conf:ro
       - ./deploy/api-proxy.conf:/etc/nginx/security/api-proxy.conf:ro
       - ${TLS_DIRECTORY:?set TLS_DIRECTORY}:/tls:ro
+      - ${CUSTOM_DOMAIN_CONFIG_DIRECTORY:-./deploy/custom-domains}:/etc/nginx/custom-domains:ro
     depends_on:
       backend: {condition: service_healthy}
       restaurant-web: {condition: service_healthy}

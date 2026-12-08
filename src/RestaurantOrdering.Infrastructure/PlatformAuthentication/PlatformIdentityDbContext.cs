@@ -111,6 +111,7 @@ public sealed class PlatformIdentityDbContext(DbContextOptions<PlatformIdentityD
             entity.ToTable("NotificationPreferences");
             entity.HasKey(x => x.UserId);
             entity.Property(x => x.Language).HasMaxLength(2).IsUnicode(false);
+            entity.Property(x => x.Support).HasDefaultValue(true).HasSentinel(true);
             entity.HasOne<PlatformUser>().WithOne().HasForeignKey<PlatformNotificationPreference>(x => x.UserId);
         });
         builder.Entity<PlatformScheduledNotice>(entity =>

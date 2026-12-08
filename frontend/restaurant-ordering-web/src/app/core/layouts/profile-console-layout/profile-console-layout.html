@@ -51,6 +51,9 @@
         {{ localeService.uiText('adminNavMenu') }}
       </a>
       @if (isOwner()) {
+        <a routerLink="/admin/support" routerLinkActive="is-active">
+          {{ localeService.locale() === 'ar' ? 'الدعم الفني' : 'Support' }}
+        </a>
         <a
           routerLink="/admin/translation-review"
           routerLinkActive="is-active"

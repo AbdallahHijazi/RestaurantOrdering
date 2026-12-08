@@ -40,6 +40,7 @@ public sealed class PlatformNotificationOptions
     public int? InvoiceReminderDays { get; set; }
     public int? AiFailureThreshold { get; set; }
     public int? AiFailureWindowMinutes { get; set; }
+    public int? SupportWarningMinutes { get; set; }
     public int PollSeconds { get; set; } = 60;
     public int MaxAttempts { get; set; } = 5;
     public int RetrySeconds { get; set; } = 60;
@@ -153,6 +154,31 @@ public sealed class PlatformNotificationDelivery(ApplicationDbContext business, 
                 .Select(group => group.Key).ToListAsync(ct);
             foreach (var restaurant in restaurants) Append(restaurant, "ai", "ai.repeated-failures", today);
         }
+        var supportTargets = await (from ticket in business.Set<SupportTicket>().AsNoTracking()
+            join category in business.Set<SupportCategory>() on ticket.CategoryId equals category.Id
+            where ticket.Status != SupportTicketStatus.Resolved && ticket.Status != SupportTicketStatus.Closed &&
+                (category.FirstResponseMinutes != null || category.ResolutionMinutes != null)
+            select new { Ticket = ticket, category.FirstResponseMinutes, category.ResolutionMinutes }).ToListAsync(ct);
+        foreach (var target in supportTargets)
+        {
+            var ticket = target.Ticket;
+            var elapsed = (now - ticket.CreatedUtc).TotalMinutes;
+            var date = DateOnly.FromDateTime(ticket.CreatedUtc);
+            void Check(string action, double remaining)
+            {
+                if (remaining <= 0) Append(ticket.Id, "support", action + "-breached", date);
+                else if (settings.SupportWarningMinutes is > 0 && remaining <= settings.SupportWarningMinutes.Value)
+                    Append(ticket.Id, "support", action + "-due-soon", date);
+            }
+            if (ticket.FirstResponseUtc == null && target.FirstResponseMinutes is int response)
+                Check("support.first-response", response - elapsed);
+            if (target.ResolutionMinutes is int resolution)
+            {
+                var waiting = ticket.WaitingSeconds / 60d +
+                    (ticket.WaitingSinceUtc is DateTime since ? Math.Max(0, (now - since).TotalMinutes) : 0);
+                Check("support.resolution", resolution - elapsed + waiting);
+            }
+        }
         if (candidates.Count == 0) return;
         var ids = candidates.Select(x => x.Id).ToArray();
         await using var transaction = await identity.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
@@ -199,10 +225,13 @@ public sealed class PlatformNotificationDelivery(ApplicationDbContext business, 
         try
         {
             var arabic = language == "ar";
+            var support = notice.Category == "support";
             using var message = new MailMessage(settings.FromAddress!, current.Email!)
             {
-                Subject = arabic ? "تنبيه من إدارة المنصة" : "Platform administration notification",
-                Body = (arabic ? "راجع مركز الإشعارات لمزيد من التفاصيل." : "Open the notification center for details.") +
+                Subject = support ? (arabic ? "تحديث على تذكرة دعم" : "Support ticket update") :
+                    (arabic ? "تنبيه من إدارة المنصة" : "Platform administration notification"),
+                Body = (support ? (arabic ? "راجع تذاكر الدعم في إدارة المنصة للاطلاع على التحديث." : "Open Platform Admin support to review the update.") :
+                    (arabic ? "راجع مركز الإشعارات لمزيد من التفاصيل." : "Open the notification center for details.")) +
                     "\n" + (platform.Value.PublicOrigin?.TrimEnd('/') + "/admin/notifications")
             };
             message.Headers.Add("Message-ID", $"<{notice.Id:N}.{profile.Id:N}@{message.From!.Host}>");

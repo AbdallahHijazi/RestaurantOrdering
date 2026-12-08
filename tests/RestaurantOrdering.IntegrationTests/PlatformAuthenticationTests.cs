@@ -261,6 +261,13 @@ public sealed class PlatformAuthenticationTests : IAsyncLifetime
             PlatformAccess.TeamOperator => new[] { PlatformAccess.ReadOwnProfile, PlatformAccess.ReadRoles, PlatformAccess.WriteRoles,
                 PlatformAccess.ReadTeam, PlatformAccess.WriteTeam, PlatformAccess.ReadAccountAudit }.Order(StringComparer.Ordinal).ToArray(),
             PlatformAccess.NotificationReader => new[] { PlatformAccess.ReadNotifications, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.SupportAgent => new[] { PlatformAccess.ReadOwnProfile, PlatformAccess.ReadSupport, PlatformAccess.WriteSupport },
+            PlatformAccess.SupportManager => new[] { PlatformAccess.ReadOwnProfile, PlatformAccess.AssignSupport,
+                PlatformAccess.ConfigureSupport, PlatformAccess.ReadSupport, PlatformAccess.WriteSupport },
+            PlatformAccess.DomainOperator => new[] { PlatformAccess.ReadDomains, PlatformAccess.VerifyDomains,
+                PlatformAccess.WriteDomains, PlatformAccess.ReadOwnProfile },
+            PlatformAccess.DomainPublisher => new[] { PlatformAccess.ConfigureDomains, PlatformAccess.PublishDomains,
+                PlatformAccess.ReadDomains, PlatformAccess.ReadOwnProfile },
             _ => new[] { PlatformAccess.ReadOwnProfile }
         };
         Assert.Equal(permissions, profile.Permissions);

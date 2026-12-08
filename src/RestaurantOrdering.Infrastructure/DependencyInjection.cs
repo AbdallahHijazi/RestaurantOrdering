@@ -38,6 +38,14 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<ApplicationDbContext>();
 
         services.AddScoped<RestaurantOrdering.Infrastructure.Commercial.CommercialService>();
+        services.AddScoped<SupportService>();
+        services.AddScoped<RestaurantDomains>();
+        services.AddHttpClient("domain-resolver", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(5);
+            client.MaxResponseContentBufferSize = 64 * 1024;
+        })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<RestaurantOrdering.Infrastructure.Commercial.CommercialAccess>();
         services.AddScoped<ICommercialAccess>(provider =>
             provider.GetRequiredService<RestaurantOrdering.Infrastructure.Commercial.CommercialAccess>());

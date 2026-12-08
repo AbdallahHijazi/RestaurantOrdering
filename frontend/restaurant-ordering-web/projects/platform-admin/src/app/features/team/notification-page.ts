@@ -10,7 +10,7 @@ import { PlatformState } from '../../shared/design/platform-ui';
 const api = '/api/v1/platform/notifications';
 interface Notice { id: string; category: string; event: string; severity: string; occurredUtc: string; entityId?: string }
 interface Page { totalCount: number; pageSize: number; items: { notice: Notice; isRead: boolean; mailStatus?: string }[] }
-interface Preferences { commercial: boolean; finance: boolean; ai: boolean; email: boolean; language: string }
+interface Preferences { commercial: boolean; finance: boolean; ai: boolean; support: boolean; email: boolean; language: string }
 
 @Injectable({ providedIn: 'root' })
 export class NotificationRefresh {
@@ -54,6 +54,7 @@ export class NotificationBell {
         <label>{{ t('الفئة', 'Category') }} <select name="category" [(ngModel)]="category">
           <option value="">{{ t('الكل', 'All') }}</option><option value="security">{{ t('الأمان', 'Security') }}</option>
           <option value="commercial">{{ t('التجاري', 'Commercial') }}</option><option value="finance">{{ t('المالية', 'Finance') }}</option>
+          <option value="support">{{ t('الدعم', 'Support') }}</option>
           <option value="ai">{{ t('عمليات الذكاء الاصطناعي', 'AI Operations') }}</option>
         </select></label>
         <label>{{ t('الأهمية', 'Severity') }} <select name="severity" [(ngModel)]="severity">
@@ -99,6 +100,7 @@ export class NotificationBell {
         <form (ngSubmit)="save(prefs)">
           <label><input name="commercial" type="checkbox" [(ngModel)]="prefs.commercial" /> {{ t('الأحداث التجارية', 'Commercial events') }}</label>
           <label><input name="finance" type="checkbox" [(ngModel)]="prefs.finance" /> {{ t('الأحداث المالية', 'Financial events') }}</label>
+          <label><input name="support" type="checkbox" [(ngModel)]="prefs.support" /> {{ t('أحداث الدعم', 'Support events') }}</label>
           <label><input name="ai" type="checkbox" [(ngModel)]="prefs.ai" /> {{ t('تنبيهات الذكاء الاصطناعي', 'AI alerts') }}</label>
           <label><input name="email" type="checkbox" [(ngModel)]="prefs.email" /> {{ t('البريد الإلكتروني (عنوان موثّق)', 'Email (verified address)') }}</label>
           <label>{{ t('لغة البريد', 'Email language') }} <select name="language" [(ngModel)]="prefs.language">
@@ -163,6 +165,20 @@ export class NotificationPage {
       'finance.CreditNote': ['صدر إشعار دائن', 'Credit note issued'],
       'finance.Refund': ['سُجّل استرداد', 'Refund recorded'],
       'finance.failed': ['تحتاج عملية مالية إلى مراجعة', 'A financial operation needs review'],
+      'support.created': ['أُنشئت تذكرة دعم', 'Support ticket created'],
+      'support.assign': ['أُسندت تذكرة دعم', 'Support ticket assigned'],
+      'support.reassigned': ['أُعيد إسناد تذكرة دعم', 'Support ticket reassigned'],
+      'support.unassigned': ['أُلغي إسناد تذكرة دعم', 'Support ticket unassigned'],
+      'support.reply': ['وصل رد على تذكرة دعم', 'New support ticket reply'],
+      'support.priority': ['تغيّرت أولوية تذكرة دعم', 'Support ticket priority changed'],
+      'support.status': ['تغيّرت حالة تذكرة دعم', 'Support ticket status changed'],
+      'support.resolved': ['حُلّت تذكرة دعم', 'Support ticket resolved'],
+      'support.closed': ['أُغلقت تذكرة دعم', 'Support ticket closed'],
+      'support.reopen': ['أُعيد فتح تذكرة دعم', 'Support ticket reopened'],
+      'support.first-response-due-soon': ['اقترب موعد أول رد', 'First response target approaching'],
+      'support.first-response-breached': ['تجاوزت التذكرة هدف أول رد', 'First response target missed'],
+      'support.resolution-due-soon': ['اقترب موعد الحل', 'Resolution target approaching'],
+      'support.resolution-breached': ['تجاوزت التذكرة هدف الحل', 'Resolution target missed'],
       'ai.repeated-failures': ['تكررت إخفاقات عمليات الذكاء الاصطناعي', 'Repeated AI operation failures'],
       'ai.Threshold': ['اقتربت ميزانية الذكاء الاصطناعي من الحد', 'AI budget approaching its limit'],
       'ai.Exhausted': ['بلغت ميزانية الذكاء الاصطناعي الحد', 'AI budget exhausted'],
@@ -182,6 +198,7 @@ export class NotificationPage {
   protected target(notice: Notice): string[] | null {
     if (notice.category === 'ai') return ['/admin/ai-operations'];
     if (!notice.entityId) return null;
+    if (notice.category === 'support') return ['/admin/support', notice.entityId];
     const destination: Record<string, string> = { invoice: 'invoices', payment: 'payments', customer: 'customers',
       restaurant: 'restaurants', subscription: 'subscriptions', 'finance.CreditNote': 'invoices', 'finance.Refund': 'payments' };
     const route = destination[notice.event] ?? destination[notice.event.split('.')[0]];

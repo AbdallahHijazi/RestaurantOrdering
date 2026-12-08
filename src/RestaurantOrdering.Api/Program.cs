@@ -312,6 +312,7 @@ if (args is ["--bootstrap-platform-owner"])
 
 if (deployment)
 {
+    app.Use(CustomDomainIngress.CaptureProxyAsync);
     app.UseForwardedHeaders();
     app.Use(ProductionDeployment.CheckIngressAsync);
 }
@@ -332,6 +333,8 @@ if (app.Environment.IsDevelopment())
     app.UseDevelopmentOnlyAdminAccessGuard();
 }
 if (!deployment) app.UseHttpsRedirection();
+
+if (deployment) app.Use(CustomDomainIngress.CheckAsync);
 
 app.UseStaticFiles(new StaticFileOptions
 {

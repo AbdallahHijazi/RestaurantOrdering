@@ -74,6 +74,11 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'support',
+            data: { roles: [ApplicationRoles.RestaurantOwner] },
+            loadComponent: () => import('./features/admin/pages/support-page/support-page').then(m => m.RestaurantSupportPage),
+          },
+          {
             path: 'restaurant-profile',
             data: {
               roles: [ApplicationRoles.RestaurantOwner],

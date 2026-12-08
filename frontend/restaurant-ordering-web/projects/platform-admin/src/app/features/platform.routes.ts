@@ -13,6 +13,21 @@ const commercialRoutes: Routes = commercialKinds.flatMap(kind =>
 
 export const platformRoutes: Routes = [
   {
+    path: 'support',
+    canMatch: [platformPermissionGuard('platform.support.read')],
+    loadComponent: () => import('./support/support-page').then(module => module.SupportPage),
+  },
+  {
+    path: 'support/:id',
+    canMatch: [platformPermissionGuard('platform.support.read')],
+    loadComponent: () => import('./support/support-page').then(module => module.SupportPage),
+  },
+  {
+    path: 'domains',
+    canMatch: [platformPermissionGuard('platform.domains.read')],
+    loadComponent: () => import('./domains/domains-page').then(module => module.DomainsPage),
+  },
+  {
     path: 'notifications',
     canMatch: [platformPermissionGuard('platform.notifications.read')],
     loadComponent: () => import('./team/notification-page').then(module => module.NotificationPage),

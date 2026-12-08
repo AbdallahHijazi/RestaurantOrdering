@@ -47,17 +47,18 @@ public sealed class CommercialAccess(ApplicationDbContext db, IConfiguration con
 
     private static async Task<Access> ReadAsync(ApplicationDbContext db, Guid restaurantId, DateOnly today, CancellationToken ct, bool allowLegacy = true)
     {
-        var managed = await db.Set<CommercialRestaurant>().AsNoTracking()
-            .Where(x => x.RestaurantId == restaurantId)
-            .Select(x => new { Enabled = x.Enabled && x.Customer.Active && x.Restaurant.IsActive })
-            .SingleOrDefaultAsync(ct);
+        var managed = await ManagedRestaurantEnabled(db, restaurantId, ct);
         if (managed is null) return new(allowLegacy, allowLegacy, null);
-        if (!managed.Enabled) return new(false, false, null);
+        if (!managed.Value) return new(false, false, null);
         var subscription = await db.Set<CommercialSubscription>().AsNoTracking().SingleOrDefaultAsync(x => x.RestaurantId == restaurantId, ct);
         return subscription is not null && subscription.Covers(today)
             ? new(subscription.OnlineOrders, subscription.AiTranslation, subscription.MonthlyAiOperations)
             : new(false, false, null);
     }
+
+    internal static Task<bool?> ManagedRestaurantEnabled(ApplicationDbContext db, Guid restaurantId, CancellationToken ct) =>
+        db.Set<CommercialRestaurant>().AsNoTracking().Where(x => x.RestaurantId == restaurantId)
+            .Select(x => (bool?)(x.Enabled && x.Customer.Active && x.Restaurant.IsActive)).SingleOrDefaultAsync(ct);
 
     private sealed record Access(bool Orders, bool Ai, int? MonthlyAiOperations);
 }

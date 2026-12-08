@@ -17,7 +17,9 @@ public static class PlatformAiRoleProvisioning
         => await GrantAsync(services, targetId, role, PlatformAccess.IsFinanceRole(role));
 
     public static Task<bool> GrantTeamAsync(IServiceProvider services, string targetId, string role)
-        => GrantAsync(services, targetId, role, role is PlatformAccess.TeamOperator or PlatformAccess.TeamReader or PlatformAccess.NotificationReader);
+        => GrantAsync(services, targetId, role, role is PlatformAccess.TeamOperator or PlatformAccess.TeamReader or
+            PlatformAccess.NotificationReader or PlatformAccess.SupportAgent or PlatformAccess.SupportManager or
+            PlatformAccess.DomainOperator or PlatformAccess.DomainPublisher);
 
     private static async Task<bool> GrantAsync(IServiceProvider services, string targetId, string role, bool validRole)
     {

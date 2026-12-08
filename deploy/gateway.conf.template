@@ -3,6 +3,7 @@ map $host $restaurant_image_sources {
     ${RESTAURANT_HOST} https://images.unsplash.com;
     ${RESTAURANT_ADMIN_HOST} https://images.unsplash.com;
 }
+include /etc/nginx/custom-domains/*.conf;
 server {
     listen 8081;
     location = /health { access_log off; return 204; }

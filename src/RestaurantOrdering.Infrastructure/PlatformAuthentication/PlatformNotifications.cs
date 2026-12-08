@@ -20,12 +20,14 @@ public sealed class PlatformNotificationPreference
     public bool Commercial { get; set; } = true;
     public bool Finance { get; set; } = true;
     public bool Ai { get; set; } = true;
+    public bool Support { get; set; } = true;
     public bool Email { get; set; }
     public string Language { get; set; } = "en";
     public DateTime? EmailOptedInUtc { get; set; }
 }
 
-public sealed record NotificationPreferenceInput(bool Commercial, bool Finance, bool Ai, bool Email = false, string Language = "en");
+public sealed record NotificationPreferenceInput(bool Commercial, bool Finance, bool Ai, bool Email = false,
+    string Language = "en", bool Support = true);
 public sealed record PlatformNotice(Guid Id, string Category, string Event, string Severity, DateTime OccurredUtc, Guid? EntityId);
 
 public sealed class PlatformNotifications(ApplicationDbContext business, PlatformIdentityDbContext identity, IDateTimeService clock)
@@ -86,7 +88,7 @@ public sealed class PlatformNotifications(ApplicationDbContext business, Platfor
     public async Task<NotificationPreferenceInput> Preferences(Guid userId, CancellationToken ct)
     {
         var row = await identity.Set<PlatformNotificationPreference>().AsNoTracking().SingleOrDefaultAsync(x => x.UserId == userId, ct);
-        return row is null ? new(true, true, true) : new(row.Commercial, row.Finance, row.Ai, row.Email, row.Language);
+        return row is null ? new(true, true, true) : new(row.Commercial, row.Finance, row.Ai, row.Email, row.Language, row.Support);
     }
 
     public async Task SavePreferences(Guid userId, NotificationPreferenceInput input, CancellationToken ct)
@@ -103,6 +105,7 @@ public sealed class PlatformNotifications(ApplicationDbContext business, Platfor
         row.Commercial = input.Commercial;
         row.Finance = input.Finance;
         row.Ai = input.Ai;
+        row.Support = input.Support;
         await identity.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -124,10 +127,11 @@ public sealed class PlatformNotifications(ApplicationDbContext business, Platfor
         var restaurants = prefs.Commercial && user.Permissions.Contains(PlatformAccess.Restaurants);
         var subscriptions = prefs.Commercial && user.Permissions.Contains(PlatformAccess.Subscriptions);
         var ai = prefs.Ai && user.Permissions.Contains(PlatformAccess.ReadAiOperations);
-        if (subscriptions || finance || ai)
+        var support = prefs.Support && user.Permissions.Contains(PlatformAccess.ReadSupport);
+        if (subscriptions || finance || ai || support)
             result.AddRange(await identity.Set<PlatformScheduledNotice>().AsNoTracking()
                 .Where(x => x.OccurredUtc >= cutoff && (subscriptions && x.Category == "commercial" ||
-                    finance && x.Category == "finance" || ai && x.Category == "ai"))
+                    finance && x.Category == "finance" || ai && x.Category == "ai" || support && x.Category == "support"))
                 .Select(x => new PlatformNotice(x.Id, x.Category, x.Event, "warning", x.OccurredUtc, x.EntityId)).ToListAsync(ct));
         if (customers || restaurants || subscriptions || finance)
         {
@@ -153,6 +157,13 @@ public sealed class PlatformNotifications(ApplicationDbContext business, Platfor
                 .Select(x => new { x.Id, x.Kind, x.OccurredAt }).ToListAsync(ct);
             result.AddRange(events.Select(x => new PlatformNotice(x.Id, "ai", "ai." + x.Kind,
                 x.Kind == AiBudgetEventKind.Threshold ? "warning" : "critical", x.OccurredAt, null)));
+        }
+        if (support)
+        {
+            result.AddRange(await business.Set<SupportTicketEntry>().AsNoTracking()
+                .Where(x => x.OccurredUtc >= cutoff && x.Event != "note" && x.Event != "attachment.added")
+                .Select(x => new PlatformNotice(x.Id, "support", "support." + x.Event, "info", x.OccurredUtc, x.TicketId))
+                .ToListAsync(ct));
         }
         var states = await identity.Set<PlatformNotificationState>().AsNoTracking().Where(x => x.UserId == user.Id)
             .ToDictionaryAsync(x => x.EventId, ct);

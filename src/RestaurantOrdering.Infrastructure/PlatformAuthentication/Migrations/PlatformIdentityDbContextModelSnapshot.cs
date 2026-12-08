@@ -234,6 +234,11 @@ namespace RestaurantOrdering.Infrastructure.PlatformAuthentication.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(2)");
 
+                    b.Property<bool>("Support")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.HasKey("UserId");
 
                     b.ToTable("NotificationPreferences", "platform");

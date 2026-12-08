@@ -125,6 +125,7 @@ public static class PlatformAuthenticationExtensions
         {
             options.AddPolicy(LoginRateLimit, context => Limit(context, 8));
             options.AddPolicy(RefreshRateLimit, context => Limit(context, 30));
+            options.AddPolicy("platform-domain-verification", context => Limit(context, 6));
         });
     }
 
