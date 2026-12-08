@@ -1,0 +1,2 @@
+# Install for the deployment operator. Provision and monitor the offsite destination independently.
+15 2 * * * DEPLOY_ENV=/srv/restaurant-ordering/production.env /bin/sh /srv/restaurant-ordering/checkout/deploy/backup.sh /srv/backup/restaurant-ordering/backup-$(date -u +\%Y\%m\%dT\%H\%M\%SZ) >> /srv/backup/restaurant-ordering/backup.log 2>&1

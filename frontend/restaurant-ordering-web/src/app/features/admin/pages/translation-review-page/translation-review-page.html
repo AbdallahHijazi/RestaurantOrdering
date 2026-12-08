@@ -1,0 +1,466 @@
+<section class="management" [attr.dir]="locale.direction()" [attr.lang]="locale.locale()">
+  <header class="page-header">
+    <h1>{{ text('title') }}</h1>
+    <p>{{ text('subtitle') }}</p>
+  </header>
+
+  @let totals = summary();
+  <dl class="metrics" [attr.aria-busy]="!totals && inbox().state === 'loading'">
+    <div class="metric metric--ready"><dt>{{ text('ready') }}</dt><dd>{{ totals?.ready ?? '—' }}</dd></div>
+    <div class="metric metric--review"><dt>{{ text('review') }}</dt><dd>{{ totals?.review ?? '—' }}</dd></div>
+    <div class="metric metric--failed"><dt>{{ text('failed') }}</dt><dd>{{ totals?.failed ?? '—' }}</dd></div>
+    <div class="metric"><dt>{{ text('outdated') }}</dt><dd>{{ totals?.outdated ?? '—' }}</dd></div>
+  </dl>
+
+  <nav class="tabs" [attr.aria-label]="text('title')">
+    @for (item of tabs; track item) {
+      <button type="button" [attr.aria-pressed]="tab() === item" (click)="reloadTab(item)">{{ text(item) }}</button>
+    }
+  </nav>
+
+  @switch (tab()) {
+    @case ('inbox') {
+      <section class="panel" [attr.aria-label]="text('inbox')">
+        <div class="toolbar">
+          <label>
+            {{ text('search') }}
+            <span class="search-field">
+              <app-icon name="search" />
+              <input #searchInput type="search" maxlength="160" dir="auto" [value]="search()"
+                [placeholder]="text('placeholder')" (input)="setSearch(searchInput.value)" />
+            </span>
+          </label>
+          <label>
+            {{ text('filters') }}
+            <select #attentionSelect [value]="attention()" (change)="setAttention($any(attentionSelect.value))">
+              <option value="">{{ text('all') }}</option>
+              @for (value of attentionOptions(); track value) {
+                <option [value]="value">{{ attentionLabel(value) }}</option>
+              }
+            </select>
+          </label>
+          <ng-container [ngTemplateOutlet]="translationFilters" />
+        </div>
+        @let list = inbox();
+        @switch (list.state) {
+          @case ('loading') { <p class="state" role="status">{{ text('loading') }}</p> }
+          @case ('error') {
+            <div class="state" role="alert">
+              <p>{{ list.error }}</p>
+              <button type="button" class="button" (click)="refreshInbox()">{{ text('retryLoad') }}</button>
+            </div>
+          }
+          @case ('ready') {
+            @if (!list.value.items.length && list.value.totalCount === 0) {
+              <p class="state" role="status">
+                @if (!search().trim() && !attention() && !entityFilter() && !localeFilter()) { <app-icon name="check" /> {{ text('emptyInbox') }} }
+                @else { {{ text('emptyResults') }} }
+              </p>
+            }
+            @if (list.value.items.length) {
+              <div class="results" role="table" [attr.aria-label]="search().trim() ? text('search') : text('inbox')">
+                <div class="result-row table-head" role="row">
+                  <span role="columnheader">{{ text('source') }}</span>
+                  <span role="columnheader">{{ text('target') }}</span>
+                  <span role="columnheader">{{ text('filters') }}</span>
+                  <span role="columnheader">{{ text('publication') }}</span>
+                  <span role="columnheader">{{ text('updated') }}</span>
+                  <span role="columnheader">{{ text('actions') }}</span>
+                </div>
+                @for (row of list.value.items; track row.entityType + row.entityId + row.locale) {
+                  <div class="result-row" role="row">
+                    <div class="record" role="cell">
+                      @if (row.parentName) { <small><bdi>{{ row.parentName }}</bdi></small> }
+                      <strong><bdi [attr.lang]="row.sourceLocale">{{ row.sourceName || text('noSource') }}</bdi></strong>
+                      @if (row.sourceDescription) { <span class="description" dir="auto" [attr.lang]="row.sourceLocale">{{ row.sourceDescription }}</span> }
+                      <small>{{ entity(row.entityType) }} · <bdi>{{ language(row.sourceLocale) }}</bdi></small>
+                    </div>
+                    <div class="record" role="cell">
+                      <strong><bdi>{{ language(row.locale) }}</bdi> <bdi class="locale-code">{{ row.locale }}</bdi></strong>
+                      @if (row.translatedName) {
+                        <small><bdi [attr.lang]="row.locale">{{ row.translatedName }}</bdi></small>
+                      }
+                    </div>
+                    <div class="record" role="cell">
+                      <span class="badge" [attr.data-state]="row.attention">{{ attentionLabel(row.attention) }}</span>
+                      @if (reason(row.reasonCode); as explanation) { <small>{{ explanation }}</small> }
+                    </div>
+                    <div role="cell">{{ publication(row.publicationStatus) }}</div>
+                    <time role="cell" [attr.datetime]="row.updatedAt">{{ date(row.updatedAt) }}</time>
+                    <div role="cell">
+                      <button type="button" class="button" (click)="openEditor(row)">
+                        {{ text('open') }}
+                        <span class="sr-only"> <bdi>{{ row.sourceName }}</bdi> <bdi>{{ language(row.locale) }}</bdi></span>
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+            <ng-container [ngTemplateOutlet]="pagination" [ngTemplateOutletContext]="{ $implicit: list.value, section: 'inbox' }" />
+          }
+        }
+      </section>
+    }
+    @case ('languages') {
+      <section class="panel" [attr.aria-label]="text('languages')">
+        @let settings = languages();
+        @switch (settings.state) {
+          @case ('loading') { <p class="state" role="status">{{ text('loading') }}</p> }
+          @case ('error') {
+            <div class="state" role="alert">
+              <p>{{ settings.error }}</p>
+              <button type="button" class="button" (click)="refreshLanguages()">{{ text('retryLoad') }}</button>
+            </div>
+          }
+          @case ('ready') {
+            <dl class="settings">
+              <div>
+                <dt>{{ text('primary') }}</dt>
+                <dd><bdi>{{ language(settings.value.defaultLocale) }}</bdi> <bdi class="badge">{{ settings.value.defaultLocale }}</bdi></dd>
+              </div>
+              <div>
+                <dt>{{ text('mode') }}</dt>
+                <dd>{{ modeLabel(settings.value.translationMode) }}</dd>
+              </div>
+            </dl>
+            @if (settings.value.validatedAutoPublishAvailable === false && settings.value.translationMode === 'ValidatedAutoPublish') {
+              <p class="notice">{{ text('validatedUnavailable') }}</p>
+            }
+            <section class="targets">
+              <h2>{{ text('targets') }}</h2>
+              @if (settings.value.canManageLocales && addableLocales().length) {
+                <div class="add-language">
+                  <label>
+                    {{ text('addLanguage') }}
+                    <select #newLocale [value]="newLanguage()" (change)="newLanguage.set(newLocale.value)">
+                      <option value="">{{ text('chooseLanguage') }}</option>
+                      @for (option of addableLocales(); track option.code) {
+                        <option [value]="option.code">{{ option.nativeName }} ({{ option.code }})</option>
+                      }
+                    </select>
+                  </label>
+                  <button type="button" class="button button--primary" [disabled]="!newLanguage() || languageBusy()"
+                    (click)="changeLanguage(newLanguage(), 'prepare')">{{ text('beginPreparation') }}</button>
+                </div>
+              }
+              <ng-container [ngTemplateOutlet]="languageProgress"
+                [ngTemplateOutletContext]="{ $implicit: settings.value.canManageLocales, jobsOnly: false }" />
+            </section>
+          }
+        }
+      </section>
+    }
+    @case ('jobs') {
+      <section class="panel" [attr.aria-label]="text('jobs')">
+        @let languageSettings = languages();
+        <ng-container [ngTemplateOutlet]="languageProgress"
+          [ngTemplateOutletContext]="{ $implicit: languageSettings.state === 'ready' && languageSettings.value.canManageLocales,
+            jobsOnly: true }" />
+        <div class="toolbar toolbar--jobs">
+          <label>
+            {{ text('filters') }}
+            <select #jobSelect [value]="jobStatus()" (change)="setJobStatus($any(jobSelect.value))">
+              <option value="">{{ text('all') }}</option>
+              <option value="Processing">{{ text('processing') }}</option>
+              <option value="Completed">{{ text('completed') }}</option>
+              <option value="Failed">{{ text('failed') }}</option>
+            </select>
+          </label>
+          <ng-container [ngTemplateOutlet]="translationFilters" />
+          <button type="button" class="button" (click)="refreshJobs(); refreshPreparations()">
+            <app-icon name="refresh" /> {{ locale.uiText('translationReviewRefresh') }}
+          </button>
+        </div>
+        @if (feedback(); as message) { <p class="notice" [attr.role]="message.success ? 'status' : 'alert'">{{ message.message }}</p> }
+        @let list = jobs();
+        @switch (list.state) {
+          @case ('loading') { <p class="state" role="status">{{ text('loading') }}</p> }
+          @case ('error') {
+            <div class="state" role="alert">
+              <p>{{ list.error }}</p>
+              <button type="button" class="button" (click)="refreshJobs()">{{ text('retryLoad') }}</button>
+            </div>
+          }
+          @case ('ready') {
+            @if (!list.value.items.length && list.value.totalCount === 0) { <p class="state" role="status">{{ text('emptyJobs') }}</p> }
+            @if (list.value.items.length) {
+              <div class="results" role="table" [attr.aria-label]="text('jobs')">
+                <div class="result-row job-row table-head" role="row">
+                  <span role="columnheader">{{ text('source') }}</span>
+                  <span role="columnheader">{{ text('target') }}</span>
+                  <span role="columnheader">{{ text('filters') }}</span>
+                  <span role="columnheader">{{ text('updated') }}</span>
+                  <span role="columnheader">{{ text('actions') }}</span>
+                </div>
+                @for (job of list.value.items; track job.id) {
+                  <div class="result-row job-row" role="row">
+                    <div class="record" role="cell">
+                      @if (job.parentName) { <small><bdi>{{ job.parentName }}</bdi></small> }
+                      <strong><bdi>{{ job.entityName || entity(job.entityType) }}</bdi></strong>
+                      <small>{{ entity(job.entityType) }} · <bdi>{{ language(job.sourceLocale) }}</bdi></small>
+                    </div>
+                    <div role="cell"><bdi>{{ language(job.targetLocale) }}</bdi></div>
+                    <div class="record" role="cell">
+                      <span class="badge" [attr.data-state]="job.status">{{ jobLabel(job.status) }}</span>
+                      <small>{{ text('attempts') }} {{ job.attemptCount }}</small>
+                      @if (reason(job.reasonCode); as explanation) { <small>{{ explanation }}</small> }
+                    </div>
+                    <div class="record" role="cell">
+                      <small>{{ text('created') }} <time [attr.datetime]="job.createdAt">{{ date(job.createdAt) }}</time></small>
+                      @if (job.claimedAt) { <small>{{ text('started') }} <time [attr.datetime]="job.claimedAt">{{ date(job.claimedAt) }}</time></small> }
+                      @if (job.completedAt) { <small>{{ text('finished') }} <time [attr.datetime]="job.completedAt">{{ date(job.completedAt) }}</time></small> }
+                      @if (job.nextAttemptAt) { <small>{{ text('nextAttempt') }} <time [attr.datetime]="job.nextAttemptAt">{{ date(job.nextAttemptAt) }}</time></small> }
+                    </div>
+                    <div role="cell">
+                      @if (job.canRetry) {
+                        <button type="button" class="button" [disabled]="!!jobRetry()" (click)="retryJob(job)">
+                          <app-icon name="refresh" /> {{ text('retryAi') }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+            <ng-container [ngTemplateOutlet]="pagination" [ngTemplateOutletContext]="{ $implicit: list.value, section: 'jobs' }" />
+          }
+        }
+      </section>
+    }
+  }
+
+  <ng-template #languageProgress let-canManage let-jobsOnly="jobsOnly">
+    <div class="language-progress">
+      <button type="button" class="button" (click)="refreshPreparations()">
+        <app-icon name="refresh" /> {{ locale.uiText('translationReviewRefresh') }}
+      </button>
+      @if (languageMessage(); as message) {
+        <p class="notice" [attr.role]="message.success ? 'status' : 'alert'">{{ message.message }}</p>
+      }
+      @let progress = preparations();
+      @switch (progress.state) {
+        @case ('loading') { <p role="status">{{ text('loading') }}</p> }
+        @case ('error') {
+          <div role="alert">
+            <p>{{ progress.error }}</p>
+            <button type="button" class="button" (click)="refreshPreparations()">{{ text('retryLoad') }}</button>
+          </div>
+        }
+        @case ('ready') {
+          @for (target of visiblePreparations(progress.value, jobsOnly); track target.code) {
+              <article class="language-progress-card">
+                <div class="language-row">
+                  <strong><bdi>{{ language(target.code) }}</bdi> <bdi class="locale-code">{{ target.code }}</bdi></strong>
+                  <span class="badge" [attr.data-state]="target.publiclyActive || target.canActivate ? 'Ready' : 'Unpublished'">
+                    {{ preparationLabel(target.state) }}
+                  </span>
+                </div>
+                @if (target.counts; as counts) {
+                  @if (!target.sizesScanned) { <p>{{ text('scanSizes') }}</p> }
+                  <dl class="progress-counts">
+                    <div><dt>{{ text('totalRecords') }}</dt><dd>{{ counts.total }}</dd></div>
+                    <div><dt>{{ text('ready') }}</dt><dd>{{ counts.published }}</dd></div>
+                    @if (counts.original) { <div><dt>{{ text('alreadyOriginal') }}</dt><dd>{{ counts.original }}</dd></div> }
+                    <div><dt>{{ text('queued') }}</dt><dd>{{ counts.pending }}</dd></div>
+                    <div><dt>{{ text('running') }}</dt><dd>{{ counts.running }}</dd></div>
+                    <div><dt>{{ text('review') }}</dt><dd>{{ counts.review }}</dd></div>
+                    <div><dt>{{ text('failed') }}</dt><dd>{{ counts.failed }}</dd></div>
+                    <div><dt>{{ text('outdated') }}</dt><dd>{{ counts.outdated }}</dd></div>
+                    <div><dt>{{ text('missingRecords') }}</dt><dd>{{ counts.missing }}</dd></div>
+                    <div><dt>{{ text('fallbackRecords') }}</dt><dd>{{ counts.safeFallback }}</dd></div>
+                  </dl>
+                  @if (target.lastScheduledAt) {
+                    <p><small>{{ text('updated') }} <time [attr.datetime]="target.lastScheduledAt">{{ date(target.lastScheduledAt) }}</time></small></p>
+                  }
+                }
+                <div class="actions">
+                  @if (target.counts && target.counts.review + target.counts.failed + target.counts.outdated + target.counts.missing > 0) {
+                    <button type="button" class="button" (click)="languageExceptions(target.code)">{{ text('showExceptions') }}</button>
+                  }
+                  @if (canManage && target.canResume) {
+                    <button type="button" class="button" [disabled]="languageBusy()"
+                      (click)="changeLanguage(target.code, 'resume')">{{ text('resumeLanguage') }}</button>
+                  }
+                  @if (canManage && !jobsOnly) {
+                    @if (target.canActivate || target.canActivateWithFallback) {
+                      <button type="button" class="button button--primary" [disabled]="languageBusy()"
+                        (click)="changeLanguage(target.code, 'activate', !target.canActivate)">
+                        {{ text(target.canActivate ? 'activateLanguage' : 'activateFallback') }}
+                      </button>
+                    }
+                    @if (target.enabled) {
+                      <button type="button" class="button" [disabled]="languageBusy()"
+                        (click)="changeLanguage(target.code, 'deactivate')">
+                        {{ text(target.publiclyActive ? 'deactivateLanguage' : 'stopPreparation') }}
+                      </button>
+                    } @else if (canPrepareLanguage(target.code)) {
+                      <button type="button" class="button" [disabled]="languageBusy()"
+                        (click)="changeLanguage(target.code, 'prepare')">{{ text('beginPreparation') }}</button>
+                    }
+                  }
+                </div>
+              </article>
+          } @empty {
+            <p>{{ text(jobsOnly ? 'noPreparations' : 'noTargets') }}</p>
+          }
+        }
+      }
+    </div>
+  </ng-template>
+
+  <ng-template #translationFilters>
+    <label>
+      {{ text('entityType') }}
+      <select #typeSelect [value]="entityFilter()" (change)="setEntityFilter($any(typeSelect.value))">
+        <option value="">{{ text('anyType') }}</option>
+        @for (type of entityTypes; track type) {
+          <option [value]="type">{{ entity(type) }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      {{ text('target') }}
+      <select #localeSelect [value]="localeFilter()" (change)="setLocaleFilter(localeSelect.value)">
+        <option value="">{{ text('anyLanguage') }}</option>
+        @for (language of targetLocales(); track language.code) {
+          <option [value]="language.code">{{ language.nativeName }} ({{ language.code }})</option>
+        }
+      </select>
+    </label>
+  </ng-template>
+
+  <ng-template #pagination let-result let-section="section">
+    @if (result.totalCount > result.pageSize || result.page > 1) {
+      <div class="pagination">
+        <span>{{ text('page') }} {{ result.page }}</span>
+        <button type="button" class="button" [disabled]="result.page <= 1" (click)="turnPage(section, result.page - 1)">{{ text('previous') }}</button>
+        <button type="button" class="button" [disabled]="result.page * result.pageSize >= result.totalCount" (click)="turnPage(section, result.page + 1)">{{ text('next') }}</button>
+      </div>
+    }
+  </ng-template>
+
+  <dialog #editor class="editor" aria-labelledby="translation-editor-title" (cancel)="requestClose($event)">
+    @if (selection(); as row) {
+      @let item = detail();
+      @let isSize = row.entityType === 'MenuItemSize';
+      @let sourceLocale = item?.sourceLocale ?? row.sourceLocale;
+      @let targetDirection = direction.getDirection(row.locale);
+      @let publicationState = item?.managementPublicationStatus ?? row.publicationStatus;
+      <div class="editor-inner">
+        <header class="editor-header">
+          <div>
+            <h2 id="translation-editor-title">{{ text('editor') }}</h2>
+            @if (item?.parentName ?? row.parentName; as parent) { <p><bdi>{{ parent }}</bdi></p> }
+            <p>
+              {{ entity(row.entityType) }} · <bdi>{{ language(sourceLocale) }}</bdi>
+              {{ locale.direction() === 'rtl' ? '←' : '→' }}
+              <bdi>{{ language(row.locale) }}</bdi> <bdi class="locale-code">{{ row.locale }}</bdi>
+            </p>
+          </div>
+          <button type="button" class="button close" [attr.aria-label]="text('close')" [disabled]="busy()" (click)="requestClose()">
+            <app-icon name="x" />
+          </button>
+        </header>
+        <div class="editor-body" [attr.aria-busy]="busy() || detailLoading()">
+          @if (detailLoading()) { <p role="status">{{ text('loading') }}</p> }
+
+          <section class="field-panel">
+            <h3>{{ text('source') }} · <bdi>{{ language(sourceLocale) }}</bdi></h3>
+            <!-- When the latest source is unavailable, retain its absence rather than showing older text. -->
+            <div [attr.dir]="direction.getDirection(sourceLocale)" [attr.lang]="sourceLocale">
+              <strong dir="auto">{{ (item ? item.sourceName : row.sourceName) || text('noSource') }}</strong>
+              @if (item ? item.sourceDescription : row.sourceDescription; as description) { <p dir="auto">{{ description }}</p> }
+              @if (item ? item.sourceAddress : row.sourceAddress; as address) { <p dir="auto">{{ address }}</p> }
+            </div>
+          </section>
+
+          <section class="field-panel">
+            <h3>{{ text('publishedText') }} · <bdi>{{ language(row.locale) }}</bdi></h3>
+            <span class="badge">{{ publication(publicationState) }}</span>
+            @if (publicationState !== 'Current' && publicationState !== 'Hidden') { <p>{{ text('fallback') }}</p> }
+            @if (item?.publishedName; as name) {
+              <div [attr.dir]="targetDirection" [attr.lang]="row.locale">
+                <strong dir="auto">{{ name }}</strong>
+                @if (item?.publishedDescription; as description) { <p dir="auto">{{ description }}</p> }
+                @if (item?.publishedAddress; as address) { <p dir="auto">{{ address }}</p> }
+              </div>
+              @if (item?.publishedSource; as originType) { <small>{{ origin(originType) }}</small> }
+            } @else if (!detailLoading()) {
+              <p>{{ text('noPublication') }}</p>
+            }
+            @if (item?.isProtected) {
+              <p class="protection"><app-icon name="shield" /> {{ text('protected') }}</p>
+            }
+          </section>
+
+          <section class="field-panel">
+            <h3>{{ text('draft') }}</h3>
+            @if (item?.draftSource; as originType) { <small>{{ origin(originType) }}</small> }
+            @if (item && itemState(item); as state) { <p class="badge">{{ state }}</p> }
+            @if (reason(item ? item.reasonCode : row.reasonCode); as explanation) { <p>{{ explanation }}</p> }
+            @if (item?.isStale || publicationState === 'Outdated') { <p>{{ text('stale') }}</p> }
+            @if (canEdit() || item?.draftName || draft().name) {
+              <div class="editor-fields">
+                <label>
+                  {{ text(isSize ? 'sizeLabel' : 'name') }}
+                  <input #draftName required [attr.maxlength]="isSize ? 150 : 100" [attr.dir]="targetDirection" [attr.lang]="row.locale"
+                    [value]="draft().name" [readOnly]="!canEdit()" [disabled]="busy() || discardOpen()" (input)="setDraft('name', draftName.value)" />
+                </label>
+                @if (!isSize) {
+                  <label>
+                    {{ text('description') }}
+                    <textarea #draftDescription rows="4" maxlength="500" [attr.dir]="targetDirection" [attr.lang]="row.locale"
+                      [value]="draft().description" [readOnly]="!canEdit()" [disabled]="busy() || discardOpen()" (input)="setDraft('description', draftDescription.value)"></textarea>
+                  </label>
+                }
+                @if (row.entityType === 'Restaurant') {
+                  <label>
+                    {{ text('address') }}
+                    <textarea #draftAddress rows="2" maxlength="300" [attr.dir]="targetDirection" [attr.lang]="row.locale"
+                      [value]="draft().address" [readOnly]="!canEdit()" [disabled]="busy() || discardOpen()" (input)="setDraft('address', draftAddress.value)"></textarea>
+                  </label>
+                }
+              </div>
+            }
+          </section>
+        </div>
+
+        <footer class="editor-footer">
+          @if (discardOpen()) {
+            <section class="notice" role="alert" aria-labelledby="translation-discard-prompt">
+              <p id="translation-discard-prompt">{{ text('discardPrompt') }}</p>
+              <div class="actions">
+                <button type="button" class="button" (click)="discardOpen.set(false)">{{ text('keepEditing') }}</button>
+                <button type="button" class="button" (click)="closeEditor()">{{ text('discard') }}</button>
+              </div>
+            </section>
+          }
+          @if (editorError(); as error) {
+            <div class="notice notice--error" role="alert">
+              <p>{{ error }}</p>
+              @if (conflict() || detailFailed()) {
+                <button type="button" class="button" [disabled]="detailLoading()" (click)="reloadEditor()">{{ text('reload') }}</button>
+              }
+            </div>
+          }
+          @if (editorFeedback(); as message) { <p class="notice" role="status">{{ message }}</p> }
+          <div class="actions">
+            @if (canPublish()) {
+              <button type="button" class="button button--primary" [disabled]="busy() || detailLoading() || detailFailed() || conflict() || discardOpen()" (click)="saveDraft(true)">{{ text('publish') }}</button>
+            }
+            @if (canEdit()) {
+              <button type="button" class="button" [disabled]="busy() || conflict() || discardOpen()" (click)="saveDraft(false)">{{ text('save') }}</button>
+            }
+            @if (canRetry()) {
+              <button type="button" class="button" [disabled]="busy() || detailLoading() || detailFailed() || conflict() || discardOpen() || hasEdits()" (click)="retryEditor()">
+                <app-icon name="refresh" /> {{ text('retryAi') }}
+              </button>
+            }
+            <button type="button" class="button" [disabled]="busy()" (click)="requestClose()">{{ text('cancel') }}</button>
+          </div>
+        </footer>
+      </div>
+    }
+  </dialog>
+</section>

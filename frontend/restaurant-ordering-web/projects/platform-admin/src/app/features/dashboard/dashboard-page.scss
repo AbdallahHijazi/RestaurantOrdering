@@ -1,0 +1,60 @@
+.dashboard {
+  display: grid;
+  gap: var(--platform-gutter);
+  max-inline-size: 100rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-intro { padding-block-end: var(--platform-space-sm); }
+.dashboard h1,
+.dashboard h2 {
+  margin: 0;
+  font-family: var(--platform-display);
+}
+.dashboard h1 { font-size: clamp(1.5rem, 2.5vw, 2rem); }
+.dashboard h2 { font-size: 1.125rem; }
+.dashboard p { margin: var(--platform-space-xs) 0 0; color: var(--platform-secondary); }
+
+.dashboard-kpis,
+.dashboard-row,
+.dashboard-breakdown {
+  display: grid;
+  gap: var(--platform-gutter);
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-metric,
+.dashboard-panel { min-inline-size: 0; }
+.dashboard-metric h2 {
+  min-block-size: 2.75em;
+  font-family: inherit;
+  font-size: .875rem;
+}
+.dashboard-metric p { font-size: .8125rem; }
+
+.dashboard-unavailable {
+  display: grid;
+  place-items: center;
+  min-block-size: 4.5rem;
+  margin-block-start: var(--platform-space-md);
+  padding: var(--platform-space-md);
+  border: 1px solid var(--platform-border);
+  border-radius: var(--platform-radius);
+  background: var(--platform-muted);
+  color: var(--platform-secondary-on-muted);
+  text-align: center;
+}
+.dashboard-revenue { display: flex; flex-direction: column; }
+.dashboard-plot { flex: 1; min-block-size: 10rem; }
+
+@media (min-width: 48rem) {
+  .dashboard-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard-row--analytics,
+  .dashboard-row--operations { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .dashboard-row--monitoring { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+}
+
+@media (min-width: 80rem) {
+  .dashboard-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

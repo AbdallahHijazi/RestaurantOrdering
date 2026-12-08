@@ -1,0 +1,26 @@
+<main [attr.dir]="locale.direction()" [attr.lang]="locale.locale()">
+  <button type="button" (click)="locale.toggleLocale()">{{ t('English', 'العربية') }}</button>
+  <h1>{{ t('إعداد كلمة مرور مالك المطعم', 'Set your restaurant owner password') }}</h1>
+  @if (completed()) {
+    <p role="status">{{ t('تم حفظ كلمة المرور.', 'Your password has been saved.') }}</p>
+    <a routerLink="/login">{{ t('تسجيل الدخول', 'Sign in') }}</a>
+  } @else {
+    <form #form="ngForm" (ngSubmit)="form.valid && submit()">
+      <label>{{ t('معرّف المالك', 'Owner ID') }}
+        <input name="userId" [(ngModel)]="userId" dir="ltr" required maxlength="36" autocomplete="off" />
+      </label>
+      <label>{{ t('الرمز من موظف المنصة', 'Code from the platform operator') }}
+        <input name="code" [(ngModel)]="code" dir="ltr" required maxlength="2048" autocomplete="one-time-code" />
+      </label>
+      <label>{{ t('كلمة المرور الجديدة، 12 حرفاً على الأقل', 'New password, at least 12 characters') }}
+        <input name="password" [(ngModel)]="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" />
+      </label>
+      @if (failed()) {
+        <p role="alert">{{ t('تعذر تعيين كلمة المرور. راجع الرمز وكلمة المرور أو اطلب رمزاً جديداً.',
+          'Could not set the password. Check the code and password or request a new code.') }}</p>
+      }
+      <button type="submit" [disabled]="form.invalid || pending()">{{ t('حفظ كلمة المرور', 'Save password') }}</button>
+    </form>
+  }
+</main>
+

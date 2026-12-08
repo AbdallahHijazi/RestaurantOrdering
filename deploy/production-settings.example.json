@@ -1,0 +1,16 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.EntityFrameworkCore.Database.Command": "Warning",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "TranslationProvider": {
+    "UsagePricing": { "Prices": [] },
+    "Budgets": {
+      "ModelBounds": [],
+      "ExchangeRates": []
+    }
+  }
+}

@@ -1,0 +1,319 @@
+:host {
+  display: block;
+  min-block-size: 100vh;
+  background: var(--restaurant-background);
+  color: var(--restaurant-text);
+}
+
+.console {
+  box-sizing: border-box;
+  max-inline-size: 92rem;
+  margin-inline: auto;
+  padding: clamp(.8rem, 3vw, 2.6rem);
+  display: grid;
+  gap: 1.2rem;
+}
+
+.heading, .section-heading, .filter-heading, .selection, .inline-actions, .tabs, .pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+.heading, .section-heading, .filter-heading, .selection {
+  justify-content: space-between;
+}
+
+.heading {
+  padding-block-end: .5rem;
+}
+
+.heading h1 {
+  margin: .25rem 0;
+  font-size: clamp(1.75rem, 4vw, 3.1rem);
+  line-height: 1.28;
+}
+
+h2, h3, p {
+  margin: 0;
+}
+
+.heading p:last-child, .section-heading p, .subtle, small, dt, .audit-item time {
+  color: var(--restaurant-muted-text);
+}
+
+.tabs {
+  padding-block-end: .8rem;
+  border-block-end: 1px solid var(--restaurant-border);
+}
+
+.panel, .metrics article, .selection {
+  min-inline-size: 0;
+  background: var(--restaurant-surface);
+  border: 1px solid var(--restaurant-border);
+  border-radius: 1rem;
+  padding: clamp(.85rem, 2vw, 1.25rem);
+}
+
+.filter-heading, .section-heading {
+  margin-block-end: .85rem;
+}
+
+.panel > h2 {
+  margin-block-end: .7rem;
+}
+
+.fields, .metrics, .charts, .details, .reconcile-form {
+  display: grid;
+  gap: .8rem;
+}
+
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+}
+
+.fields > button {
+  justify-self: start;
+}
+
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metrics article {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+
+.metrics article strong {
+  font-size: clamp(1.3rem, 3vw, 1.95rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.charts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+
+.details {
+  margin-block: .6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+dt, small {
+  display: block;
+  line-height: 1.45;
+}
+
+dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+label {
+  display: grid;
+  gap: .28rem;
+  min-inline-size: 0;
+  font-weight: 600;
+}
+
+input, select, textarea, button {
+  color: inherit;
+  font: inherit;
+}
+
+input, select, textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: .5rem .65rem;
+  min-block-size: 2.6rem;
+  border: 1px solid var(--restaurant-border-strong);
+  border-radius: .55rem;
+  background: var(--restaurant-surface-elevated);
+}
+
+button {
+  min-block-size: 2.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  cursor: pointer;
+  border: 1px solid var(--restaurant-border-strong);
+  border-radius: .65rem;
+  background: var(--restaurant-surface-elevated);
+  padding: .42rem .72rem;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--restaurant-olive);
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+:is(button, input, select, textarea, summary, .table-wrap):focus-visible {
+  outline: 2px solid var(--restaurant-olive);
+  outline-offset: 2px;
+}
+
+.primary, button[aria-current='page'] {
+  background: var(--restaurant-olive);
+  color: var(--restaurant-palette-ivory);
+}
+
+button[aria-pressed='true'], .badge, .notice {
+  background: var(--restaurant-surface-muted);
+}
+
+.notice {
+  padding: .7rem .95rem;
+  border-radius: .6rem;
+}
+
+.attention {
+  color: var(--restaurant-danger);
+}
+
+.badge {
+  display: inline-block;
+  padding: .2rem .45rem;
+  border-radius: .4rem;
+  font-size: .86rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin-block: .45rem;
+}
+
+table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  min-inline-size: 43rem;
+}
+
+th, td {
+  text-align: start;
+  padding: .6rem .7rem;
+  border-block-end: 1px solid var(--restaurant-border);
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--restaurant-muted-text);
+  background: var(--restaurant-surface-soft);
+}
+
+.text-button {
+  min-block-size: 2rem;
+  padding: .1rem .2rem;
+  background: transparent;
+  border-color: transparent;
+  color: var(--restaurant-olive);
+  text-align: start;
+  text-decoration: underline;
+}
+
+.edit-form, .audit-item {
+  margin-block-start: .85rem;
+  padding-block-start: .9rem;
+  border-block-start: 1px solid var(--restaurant-border);
+}
+
+.edit-form, .audit-list {
+  display: grid;
+  gap: .75rem;
+}
+
+.audit-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: .4rem;
+  min-inline-size: 0;
+  margin-block-start: 0;
+}
+
+details {
+  grid-column: 1 / -1;
+}
+
+summary {
+  cursor: pointer;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--restaurant-surface-soft);
+  padding: .55rem;
+}
+
+.pages {
+  justify-content: center;
+}
+
+dialog {
+  box-sizing: border-box;
+  max-inline-size: min(32rem, calc(100% - 1.5rem));
+  max-block-size: calc(100% - 1.5rem);
+  padding: 1.25rem;
+  border: 1px solid var(--restaurant-border-strong);
+  border-radius: 1rem;
+  color: inherit;
+  background: var(--restaurant-surface-elevated);
+  overflow-wrap: anywhere;
+}
+
+dialog::backdrop {
+  background: color-mix(in srgb, var(--restaurant-palette-ink) 45%, transparent);
+}
+
+dialog p, dialog .inline-actions {
+  margin-block-start: .75rem;
+}
+
+@media (max-width: 38rem) {
+  .audit-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 60rem) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 23rem) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+:host {
+  --icon-size-md: 1rem;
+  --icon-stroke: 1.75;
+  --restaurant-background: var(--platform-background);
+  --restaurant-border: var(--platform-border);
+  --restaurant-border-strong: var(--platform-control-border);
+  --restaurant-danger: var(--platform-danger);
+  --restaurant-muted-text: var(--platform-secondary-on-muted);
+  --restaurant-olive: var(--platform-accent);
+  --restaurant-palette-ink: var(--platform-primary-button);
+  --restaurant-palette-ivory: white;
+  --restaurant-surface: var(--platform-surface);
+  --restaurant-surface-elevated: var(--platform-surface);
+  --restaurant-surface-muted: var(--platform-muted);
+  --restaurant-surface-soft: var(--platform-muted);
+  --restaurant-text: var(--platform-text);
+  min-inline-size: 0;
+}

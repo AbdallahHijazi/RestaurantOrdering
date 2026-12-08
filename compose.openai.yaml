@@ -1,0 +1,10 @@
+# Apply as an explicit overlay only after provisioning the budget policies and pricing.
+services:
+  backend:
+    secrets:
+      - source: openai_api_key
+        target: TranslationProvider__OpenAI__ApiKey
+
+secrets:
+  openai_api_key:
+    file: "${SECRETS_DIRECTORY:?set SECRETS_DIRECTORY}/openai_api_key"

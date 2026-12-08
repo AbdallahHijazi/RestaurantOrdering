@@ -62,6 +62,11 @@ public sealed class LocalFileStorageService : IFileStorageService
                 throw new ArgumentException("File is empty.");
             }
 
+            if (_options.ValidateImageHeaders)
+            {
+                await CheckImageHeaderAsync(tempFilePath, extension, cancellationToken);
+            }
+
             File.Move(tempFilePath, finalFilePath, overwrite: true);
 
             var publicBasePath = _options.PublicBasePath.TrimEnd('/');
@@ -112,6 +117,21 @@ public sealed class LocalFileStorageService : IFileStorageService
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task CheckImageHeaderAsync(string path, string extension, CancellationToken ct)
+    {
+        await using var stream = File.OpenRead(path);
+        var header = new byte[12];
+        var length = await stream.ReadAtLeastAsync(header, header.Length, false, ct);
+        var valid = extension switch
+        {
+            ".jpg" or ".jpeg" => length >= 3 && header.AsSpan(0, 3).SequenceEqual(new byte[] { 0xff, 0xd8, 0xff }),
+            ".png" => length >= 8 && header.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }),
+            ".webp" => length == 12 && header.AsSpan(0, 4).SequenceEqual("RIFF"u8) && header.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+            _ => false
+        };
+        if (!valid) throw new ArgumentException("The uploaded file does not match its image extension.");
     }
 
     private void ValidateSaveRequest(Stream content, FileStorageRequest request)

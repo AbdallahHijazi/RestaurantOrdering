@@ -1,0 +1,97 @@
+﻿@use 'styles/tokens' as t;
+@use 'styles/components';
+@use 'styles/fonts';
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--platform-background);
+  color: var(--platform-text);
+  font: var(--platform-body-size)/var(--platform-body-leading) var(--platform-font);
+}
+
+a { color: var(--platform-accent); }
+
+:focus-visible { outline: 2px solid var(--platform-focus); outline-offset: 2px; }
+
+.platform-header,
+.platform-controls,
+.platform-languages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--platform-space-sm);
+}
+
+.platform-header {
+  justify-content: space-between;
+  min-block-size: 3.5rem;
+  padding: var(--platform-space-sm) var(--platform-margin);
+  border-block-end: 1px solid var(--platform-border);
+  background: var(--platform-surface);
+}
+
+.platform-brand {
+  color: var(--platform-text);
+  font: 700 1rem/1.5 var(--platform-display);
+  text-decoration: none;
+}
+
+.platform-main {
+  max-inline-size: 100rem;
+  margin-inline: auto;
+  padding: var(--platform-margin);
+}
+
+.platform-auth, .platform-panel { max-inline-size: 45rem; }
+
+h1 {
+  margin-block: 0 var(--platform-space-md);
+  font: 700 var(--platform-heading-size)/var(--platform-heading-leading) var(--platform-display);
+  letter-spacing: var(--platform-heading-tracking);
+}
+
+h2 { font: 600 1.125rem/1.5 var(--platform-display); }
+p { margin-block: var(--platform-space-sm); }
+
+.platform-shell {
+  display: grid;
+  gap: var(--platform-gutter);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.platform-shell > nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--platform-space-sm);
+}
+
+.platform-shell > nav a {
+  padding: var(--platform-space-sm) var(--platform-space-md);
+  border-radius: var(--platform-radius);
+  text-decoration: none;
+}
+
+.platform-shell > nav .current {
+  background: color-mix(in srgb, var(--platform-primary) 12%, var(--platform-surface));
+  font-weight: 700;
+}
+
+@media (min-width: t.$mobile) {
+  .platform-shell { grid-template-columns: minmax(4rem, 10rem) minmax(0, 1fr); }
+  .platform-shell > nav { flex-direction: column; align-items: stretch; }
+}
+@media (min-width: t.$desktop) {
+  .platform-shell { grid-template-columns: 15rem minmax(0, 1fr); }
+}
+
+@media print {
+  .platform-admin-shell:has([data-invoice-print]) {
+    display: block;
+    min-block-size: auto;
+    .shell-sidebar, .shell-topbar, .shell-drawer, .shell-skip { display: none; }
+    .shell-workspace, .shell-content { display: block; margin: 0; padding: 0; overflow: visible; }
+  }
+}

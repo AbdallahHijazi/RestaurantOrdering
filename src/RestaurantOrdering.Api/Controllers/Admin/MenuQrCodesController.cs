@@ -1,6 +1,8 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RestaurantOrdering.Api.Contracts.Admin.QrCodes;
+using RestaurantOrdering.Application.Common.Security;
 using RestaurantOrdering.Application.Features.QrCodes.Commands.CreateMenuQrCode;
 using RestaurantOrdering.Application.Features.QrCodes.Commands.DeactivateMenuQrCode;
 using RestaurantOrdering.Application.Features.QrCodes.Commands.UpdateMenuQrCode;
@@ -11,6 +13,7 @@ using RestaurantOrdering.Application.Features.QrCodes.Queries.GetMenuQrCodes;
 namespace RestaurantOrdering.Api.Controllers.Admin;
 
 [ApiController]
+[Authorize(Policy = ApplicationPolicies.RestaurantOwnerOnly)]
 [Route("api/v1/admin/restaurants/{restaurantId:guid}/menu-qr-codes")]
 public sealed class MenuQrCodesController : ControllerBase
 {

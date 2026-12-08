@@ -1,0 +1,149 @@
+<h1>{{ t('الفريق والأدوار', 'Team and roles') }}</h1>
+@if (busy()) { <platform-state kind="loading" [label]="t('جارٍ التحميل', 'Loading')" /> }
+@if (status()) { <p [attr.role]="failed() ? 'alert' : 'status'">{{ status() }}</p> }
+@if (failed()) { <button type="button" (click)="selected() ? details(selected()!.id) : load()" [disabled]="busy()">{{ t('إعادة التحميل', 'Reload') }}</button> }
+<section class="platform-card panel">
+  <h2>{{ t('حسابات المنصة', 'Platform accounts') }}</h2>
+  <form (ngSubmit)="load(1)">
+    <label>{{ t('بحث', 'Search') }} <input name="search" [(ngModel)]="search" maxlength="150" /></label>
+    <label>{{ t('الحالة', 'Status') }}
+      <select name="active" [(ngModel)]="active"><option value="">{{ t('الكل', 'All') }}</option>
+        <option value="true">{{ t('نشط', 'Active') }}</option><option value="false">{{ t('غير نشط', 'Inactive') }}</option></select>
+    </label>
+    <button [disabled]="busy()">{{ t('تصفية', 'Filter') }}</button>
+  </form>
+  @if (page(); as data) {
+    <ul>
+      @for (user of data.items; track user.id) {
+        <li><button type="button" (click)="details(user.id)" [disabled]="busy()"><bdi>{{ user.displayName ?? user.email }}</bdi></button>
+          {{ user.isActive ? t('نشط', 'Active') : t('غير نشط', 'Inactive') }}</li>
+      } @empty { <li>{{ t('لا توجد حسابات مطابقة.', 'No matching accounts.') }}</li> }
+    </ul>
+    <button type="button" (click)="load(currentPage - 1)" [disabled]="currentPage <= 1 || busy()">{{ t('السابق', 'Previous') }}</button>
+    <button type="button" (click)="load(currentPage + 1)" [disabled]="currentPage * data.pageSize >= data.totalCount || busy()">{{ t('التالي', 'Next') }}</button>
+  }
+</section>
+@if (may('platform.team.write')) {
+  <section class="platform-card panel">
+    <h2>{{ t('إنشاء حساب إداري', 'Create an administrative account') }}</h2>
+    <form #createForm="ngForm" (ngSubmit)="create()">
+      <label>{{ t('البريد الإلكتروني', 'Email') }} <input name="email" type="email" maxlength="254" [(ngModel)]="email" required /></label>
+      <label>{{ t('اسم العرض', 'Display name') }} <input name="newName" maxlength="150" [(ngModel)]="newName" /></label>
+      <button [disabled]="createForm.invalid || busy()">{{ t('إنشاء', 'Create') }}</button>
+    </form>
+  </section>
+}
+@if (selected(); as user) {
+  <section class="platform-card panel">
+    <h2><bdi>{{ user.email }}</bdi></h2>
+    <p>{{ t('آخر تسجيل دخول', 'Last sign-in') }} · {{ date(user.lastLoginUtc) }}</p>
+    <p>{{ t('المصادقة الثنائية', 'Multi-factor authentication') }} · {{ user.twoFactorEnabled ? t('مفعّلة', 'Enabled') : t('غير مفعّلة', 'Disabled') }}</p>
+    @if (user.lockoutEnd) { <p>{{ t('نهاية قفل الحساب', 'Account lockout ends') }} · {{ date(user.lockoutEnd) }}</p> }
+    <p>{{ t('الأدوار', 'Roles') }}</p>
+    <ul>@for (role of user.assignedRoles; track role.id) {
+      <li><bdi>{{ role.name }}</bdi> @if (role.isDisabled) { · {{ t('معطّل', 'Disabled') }} }</li>
+    } @empty { <li>{{ t('لم يُسند دور.', 'No roles assigned.') }}</li> }</ul>
+    <h3>{{ t('الصلاحيات الناتجة عن الأدوار', 'Permissions inherited from roles') }}</h3>
+    <ul>@for (permission of user.profile?.permissions ?? []; track permission) { <li><bdi>{{ permission }}</bdi></li> }</ul>
+    @if (may('platform.team.write') && !isSelf(user) && !user.profile?.roles?.includes('PlatformOwner')) {
+      <form (ngSubmit)="saveAccount(user)">
+        <label>{{ t('اسم العرض', 'Display name') }} <input name="displayName" maxlength="150" [(ngModel)]="displayName" /></label>
+        <label><input name="enabled" type="checkbox" [(ngModel)]="enabled" /> {{ t('حساب نشط', 'Active account') }}</label>
+        <button [disabled]="busy()">{{ t('حفظ', 'Save') }}</button>
+      </form>
+      <button type="button" [disabled]="busy()" (click)="issueLink(user)">{{ t('إصدار رابط إعداد كلمة المرور', 'Issue password setup link') }}</button>
+      @if (user.mailEnabled) {
+        <button type="button" [disabled]="busy()" (click)="issueLink(user, true)">{{ t('إرسال رابط الإعداد بالبريد', 'Email the setup link') }}</button>
+      }
+      @if (setupLink(); as link) {
+        <label>{{ t('شارك الرابط عبر قناة آمنة', 'Share the link through a secure channel') }}
+          <input readonly [value]="link" dir="ltr" (focus)="$any($event.target).select()" />
+        </label>
+      }
+      @if (may('platform.roles.write')) {
+        <form (ngSubmit)="assign(user, true)">
+          <label>{{ t('الدور', 'Role') }} <select name="role" [(ngModel)]="membershipRole">
+            <option value="">{{ t('اختر دوراً', 'Select a role') }}</option>
+            @for (role of roles(); track role.id) {
+              @if ((!role.isDisabled || user.assignedRoles.some(roleMatcher(role.id))) &&
+                role.name !== 'PlatformOwner' && role.permissions.every(assignable)) {
+                <option [value]="role.id">{{ role.name }}</option>
+              }
+            }
+          </select></label>
+          <button [disabled]="busy() || !membershipRole || disabledMembership()">{{ t('إسناد', 'Assign') }}</button>
+          <button type="button" [disabled]="busy() || !membershipRole" (click)="assign(user, false)">{{ t('إزالة', 'Remove') }}</button>
+        </form>
+      }
+    }
+    <h3>{{ t('الجلسات النشطة', 'Active sessions') }}</h3>
+    <ul>
+      @for (session of user.sessions; track session.id) {
+        <li>{{ date(session.expiresAtUtc) }}
+          @if (may('platform.team.write') && !isSelf(user) && !user.profile?.roles?.includes('PlatformOwner')) {
+            <button type="button" (click)="revoke(user, session.id)" [disabled]="busy()">{{ t('إنهاء', 'Revoke') }}</button>
+          }
+        </li>
+      } @empty { <li>{{ t('لا توجد جلسات نشطة.', 'No active sessions.') }}</li> }
+    </ul>
+    @if (user.sessions.length && may('platform.team.write') && !isSelf(user) && !user.profile?.roles?.includes('PlatformOwner')) {
+      <button type="button" (click)="revoke(user, null)" [disabled]="busy()">{{ t('إنهاء كل الجلسات', 'Revoke all sessions') }}</button>
+    }
+    @if (user.audit; as audit) {
+      <h3>{{ t('تدقيق الحساب', 'Account audit') }}</h3>
+      <ul>@for (event of audit; track event.id) {
+        <li><bdi>{{ event.action }}</bdi> · {{ date(event.occurredUtc) }} · <bdi>{{ event.actorId }}</bdi> · <bdi>{{ event.correlationId }}</bdi></li>
+      }</ul>
+    }
+  </section>
+}
+@if (may('platform.roles.read')) {
+  <section class="platform-card panel">
+    <h2>{{ t('الأدوار والصلاحيات', 'Roles and permissions') }}</h2>
+    <ul>@for (role of roles(); track role.id) {
+      <li>
+        <button type="button" [disabled]="busy()" (click)="selectRole(role)"><bdi>{{ role.name }}</bdi> ({{ role.members }})</button>
+        @if (may('platform.roles.write')) {
+          <button type="button" (click)="selectRole(role, true)">{{ t('نسخ', 'Copy') }}</button>
+        }
+      </li>
+    }</ul>
+    @if (roleMembers(); as members) {
+      <h3>{{ t('الحسابات المرتبطة بالدور', 'Role members') }}</h3>
+      <ul>@for (user of members.items; track user.id) { <li><button type="button" (click)="details(user.id)">{{ user.email }}</button></li> }</ul>
+      <button type="button" (click)="loadRoleMembers(memberRoleId, memberPage - 1)" [disabled]="memberPage <= 1 || busy()">{{ t('السابق', 'Previous') }}</button>
+      <button type="button" (click)="loadRoleMembers(memberRoleId, memberPage + 1)" [disabled]="memberPage * members.pageSize >= members.totalCount || busy()">{{ t('التالي', 'Next') }}</button>
+    }
+    @if (may('platform.roles.write')) {
+      <button type="button" (click)="selectRole(null)">{{ t('دور جديد', 'New role') }}</button>
+    }
+    <form #roleForm="ngForm" (ngSubmit)="saveRole()">
+      <label>{{ t('اسم الدور', 'Role name') }}
+        <input name="roleName" maxlength="80" [(ngModel)]="roleName" [readonly]="editingRole()?.isCustom === false" required />
+      </label>
+      <label><input type="checkbox" name="roleDisabled" [(ngModel)]="roleDisabled"
+        [disabled]="editingRole()?.isCustom === false" /> {{ t('معطّل', 'Disabled') }}</label>
+      <fieldset class="permissions">
+        <legend>{{ t('مصفوفة الصلاحيات بحسب الوحدة', 'Permission matrix by module') }}</legend>
+        @for (group of permissionGroups(); track group.module) {
+          <fieldset>
+            <legend><bdi>{{ group.module }}</bdi></legend>
+            @for (permission of group.permissions; track permission) {
+              <label><input type="checkbox" [checked]="permissions.has(permission)"
+                [disabled]="editingRole()?.isCustom === false || !assignable(permission)"
+                (change)="toggle(permission, $any($event.target).checked)" /> <bdi>{{ permission }}</bdi></label>
+            }
+          </fieldset>
+        }
+      </fieldset>
+      @if (may('platform.roles.write') && editingRole()?.isCustom !== false) {
+        <button [disabled]="busy() || roleForm.invalid">{{ t('حفظ الدور', 'Save role') }}</button>
+        @if (editingRole(); as selectedRole) {
+          @if (selectedRole.members === 0) {
+            <button type="button" [disabled]="busy()" (click)="deleteRole(selectedRole)">{{ t('حذف الدور', 'Delete role') }}</button>
+          }
+        }
+      }
+    </form>
+  </section>
+}

@@ -1,7 +1,9 @@
 using MediatR;
+using RestaurantOrdering.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using RestaurantOrdering.Application.Common.Exceptions;
 using RestaurantOrdering.Application.Common.Interfaces;
+using RestaurantOrdering.Application.Common.Localization;
 using RestaurantOrdering.Application.Features.Categories.Common;
 using RestaurantOrdering.Application.Features.Categories.DTOs;
 using RestaurantOrdering.Domain.Entities;
@@ -13,19 +15,29 @@ public sealed class CreateCategoryCommandHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _dateTimeService;
+    private readonly IPublishedTranslationWriter _publishedTranslationWriter;
+    private readonly ITranslationJobEnqueuer _translationJobEnqueuer;
 
     public CreateCategoryCommandHandler(
         IApplicationDbContext context,
-        IDateTimeService dateTimeService)
+        IDateTimeService dateTimeService,
+        IPublishedTranslationWriter publishedTranslationWriter,
+        ITranslationJobEnqueuer translationJobEnqueuer)
     {
         _context = context;
         _dateTimeService = dateTimeService;
+        _publishedTranslationWriter = publishedTranslationWriter;
+        _translationJobEnqueuer = translationJobEnqueuer;
     }
 
     public async Task<CategoryDto> Handle(
         CreateCategoryCommand request,
         CancellationToken cancellationToken)
     {
+        await _publishedTranslationWriter.EnsureLegacyBilingualWriteSupportedAsync(
+            request.RestaurantId,
+            cancellationToken);
+
         var restaurantExists = await _context.Restaurants
             .AnyAsync(r => r.Id == request.RestaurantId, cancellationToken);
 
@@ -47,10 +59,27 @@ public sealed class CreateCategoryCommandHandler
             CreatedAt = _dateTimeService.UtcNow
         };
 
+        var source = await _publishedTranslationWriter.GetRestaurantDefaultLocaleAsync(
+            request.RestaurantId, cancellationToken);
+        TranslatableContentVersion.RequireLegacySourceName(source, category.NameAr, category.NameEn);
         _context.Categories.Add(category);
+        await _publishedTranslationWriter.UpsertCategoryPublishedTranslationsAsync(
+            category,
+            isManualEdit: false,
+            cancellationToken);
 
+        await _translationJobEnqueuer.EnqueueForEntityAsync(request.RestaurantId, TranslatableEntityType.Category,
+            category.Id, category.ContentVersion, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return category.ToDto();
+        var translations = await LegacyBilingualTranslationLoader.LoadCategoriesAsync(
+            _context,
+            [category.Id],
+            cancellationToken);
+
+        return category.ToDto(
+            itemCount: 0,
+            LegacyBilingualTranslationLoader.GetCategoryTranslation(translations, category.Id, "ar"),
+            LegacyBilingualTranslationLoader.GetCategoryTranslation(translations, category.Id, "en"));
     }
 }

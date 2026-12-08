@@ -1,0 +1,124 @@
+@let text = copy();
+
+<div class="platform-admin-shell" [class.is-collapsed]="collapsed()">
+  <a class="shell-skip" href="#platform-main-content">{{ text.skip }}</a>
+
+  <aside id="platform-shell-sidebar" class="shell-sidebar" [attr.aria-label]="text.navigation">
+    <ng-container [ngTemplateOutlet]="navigation" />
+  </aside>
+
+  <div class="shell-workspace">
+    <header class="shell-topbar">
+      <div class="shell-topbar__location">
+        <button #trigger platformButton="secondary" type="button" class="shell-toggle"
+          [attr.aria-label]="mobile() ? text.open : collapsed() ? text.expand : text.collapse"
+          [attr.aria-expanded]="mobile() ? drawerOpen() : !collapsed()"
+          [attr.aria-controls]="mobile() ? 'platform-shell-drawer' : 'platform-shell-sidebar'"
+          [attr.aria-haspopup]="mobile() ? 'dialog' : null"
+          (click)="toggleNavigation()">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        <nav class="shell-breadcrumb" [attr.aria-label]="text.breadcrumb">
+          <span class="shell-breadcrumb__root">{{ locale.text().title }}</span>
+          <span class="shell-breadcrumb__separator" aria-hidden="true">/</span>
+          <strong aria-current="page">{{ page() }}</strong>
+        </nav>
+      </div>
+
+      <div class="shell-topbar__actions">
+        <select #localeSelect [attr.aria-label]="text.language" [value]="language()"
+          (change)="locale.setLanguage(localeSelect.value === 'en' ? 'en' : 'ar')">
+          <option value="ar" lang="ar">العربية</option>
+          <option value="en" lang="en">EN</option>
+        </select>
+        <select #appearance [attr.aria-label]="locale.text().theme" [value]="theme.current()"
+          (change)="theme.set(appearance.value)">
+          <option value="system">{{ locale.text().system }}</option>
+          <option value="light">{{ locale.text().light }}</option>
+          <option value="dark">{{ locale.text().dark }}</option>
+        </select>
+
+        @if (user(); as currentUser) {
+          @if (canNotifications()) { <platform-notification-bell /> }
+          <platform-dropdown #account class="shell-account" [label]="accountInitials()" [accessibleLabel]="text.account">
+            <div class="shell-account__identity">
+              <bdi>{{ currentUser.email }}</bdi>
+              @if (currentUser.roles.length) {
+                <p>{{ currentUser.roles.join(', ') }}</p>
+              }
+            </div>
+            @if (canProfile()) {
+              <a platformButton="secondary" routerLink="profile" routerLinkActive="is-current"
+                ariaCurrentWhenActive="page" (click)="account.close()">{{ text.profile }}</a>
+              <a platformButton="secondary" routerLink="account-security" (click)="account.close()">
+                {{ language() === 'ar' ? 'أمان الحساب' : 'Account security' }}
+              </a>
+            }
+            <button platformButton="secondary" type="button" [disabled]="pending()" (click)="logout()">
+              {{ pending() ? text.pending : text.logout }}
+            </button>
+            @if (failed()) {
+              <platform-notice tone="danger">{{ text.failed }}</platform-notice>
+            }
+          </platform-dropdown>
+        }
+      </div>
+    </header>
+
+    <main id="platform-main-content" class="platform-main shell-content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+
+  <dialog #drawer class="shell-drawer" id="platform-shell-drawer" [attr.aria-label]="text.navigation"
+    (close)="onDrawerClosed()" (click)="$event.target === $event.currentTarget && closeDrawer()">
+    <div class="shell-drawer__surface">
+      <div class="shell-drawer__heading">
+        <strong>{{ text.navigation }}</strong>
+        <button #drawerClose type="button" platformButton="secondary" (click)="closeDrawer()">
+          {{ text.close }}
+        </button>
+      </div>
+      <ng-container [ngTemplateOutlet]="navigation" />
+    </div>
+  </dialog>
+</div>
+
+<ng-template #navigation>
+  <div class="shell-brand">
+    <span class="shell-brand__mark" aria-hidden="true">N</span>
+    <div class="shell-brand__name">
+      <strong>{{ text.brand }}</strong>
+      <span>{{ locale.text().title }}</span>
+    </div>
+  </div>
+  <nav class="shell-navigation" [attr.aria-label]="text.navigation">
+    @for (group of groups(); track group.key) {
+      <section class="shell-navigation__group" [attr.aria-label]="text[group.key]">
+        <h2>{{ text[group.key] }}</h2>
+        <ul>
+          @for (feature of group.features; track feature.path) {
+            <li>
+              @if ((feature.path === 'dashboard' && canDashboard()) || feature.path === 'ai-operations' || canUseCommercial(feature.path)) {
+                <a class="shell-destination" [routerLink]="feature.path" routerLinkActive="is-current"
+                  ariaCurrentWhenActive="page" [attr.aria-label]="feature[language()]" [title]="feature[language()]"
+                  (click)="closeDrawer()">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="icons[feature.path]" /></svg>
+                  <span class="shell-destination__label">{{ feature[language()] }}</span>
+                </a>
+              } @else {
+                <span class="shell-destination is-unavailable" role="link" aria-disabled="true"
+                  [attr.aria-label]="feature[language()] + ' · ' + text.unavailable"
+                  [title]="feature[language()] + ' · ' + text.unavailable">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="icons[feature.path]" /></svg>
+                  <span class="shell-destination__label">{{ feature[language()] }}</span>
+                  <small class="shell-destination__status">{{ text.unavailable }}</small>
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </nav>
+</ng-template>
